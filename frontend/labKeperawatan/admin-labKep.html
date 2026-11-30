@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard Laboran - FIKES UPNVJ</title>
+  <link rel="stylesheet" href="../shared/style.css">
+  <script src="../shared/api.js"></script>
+  <script src="../shared/auth.js"></script>
+  <style>
+    .badge-status { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; }
+    .status-Menunggu_Approval { background: #FFF3E0; color: #E65100; }
+    .status-Sebagian_Disetujui { background: #E3F2FD; color: #1565C0; }
+    .status-Disetujui { background: #E3F2FD; color: #1565C0; }
+    .status-Barang_Siap { background: #F3E5F5; color: #6A1B9A; }
+    .status-Sedang_Dipinjam { background: #E8F5E9; color: #2E7D32; }
+    .status-Menunggu_Konfirmasi_Kembali { background: #FFF8E1; color: #F57F17; }
+    .status-Selesai { background: #E0F2F1; color: #00695C; }
+    .status-Ditolak { background: #FFEBEE; color: #C62828; }
+  </style>
+</head>
+<body>
+
+  <div id="mainPage" class="page-section" style="display:block;">
+    <header class="app-header">
+      <div class="header-content">
+        <div>
+          <h1>Dashboard Laboran</h1>
+          <p class="subtitle">Lab Keperawatan FIKES UPNVJ</p>
+          <p id="userBadge" class="user-badge">Memuat...</p>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+          <a href="../beranda.html" class="btn-logout" style="text-decoration: none;">⬅️ Beranda</a>
+          <button onclick="logout()" class="btn-logout">🚪 Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- MENU ADMIN 1 BARIS -->
+      <div class="tab-menu">
+        <button class="tab-btn active" onclick="switchTab('tabProses', this)">📥 Proses Peminjaman</button>
+        <button class="tab-btn" onclick="switchTab('tabBarang', this)">📦 Ketersediaan Barang</button>
+        <button class="tab-btn" onclick="switchTab('tabLaporan', this)">📊 Laporan</button>
+      </div>
+
+      <!-- TAB 1: PROSES PEMINJAMAN -->
+      <div id="tabProses" class="tab-content" style="display: block;">
+        <div class="control-card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h2 class="section-title" style="margin: 0;">Daftar Pengajuan User</h2>
+            <button onclick="loadSemua()" class="btn-quick" style="padding: 8px 16px; flex: none;">🔄 Refresh</button>
+          </div>
+          <div id="listProses">
+            <p style="text-align: center; color: #999;">Memuat data...</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: KETERSEDIAAN BARANG (Placeholder) -->
+      <div id="tabBarang" class="tab-content" style="display: none;">
+        <div class="control-card">
+          <h2 class="section-title">Ketersediaan Barang</h2>
+          <p style="color: #666; margin-top: 10px;">Fitur edit stok (Tambah/Kurangi) akan segera dibuat di sini.</p>
+        </div>
+      </div>
+
+      <!-- TAB 3: LAPORAN (Placeholder) -->
+      <div id="tabLaporan" class="tab-content" style="display: none;">
+        <div class="control-card">
+          <h2 class="section-title">Laporan Praktikum</h2>
+          <p style="color: #666; margin-top: 10px;">Fitur rekapitulasi data akan segera dibuat di sini.</p>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL AKSI / DETAIL -->
+  <div id="modalAksi" class="modal-overlay">
+    <div class="modal-content">
+      <h2 id="modalTitle" class="modal-title">Aksi Transaksi</h2>
+      <p id="modalSubtitle" class="modal-subtitle">-</p>
+      <div id="modalInfo" style="margin: 16px 0; font-size: 0.9rem; line-height: 1.6; background: var(--krem); padding: 16px; border-radius: 8px;"></div>
+            <div class="form-group" id="grupCatatan">
+        <label>Catatan (Opsional)</label>
+        <input type="text" id="inputCatatan" placeholder="Contoh: Disetujui, atau barang sedang dipinjam...">
+      </div>
+              <div class="form-group" id="grupCatatan" style="display: none;">
+        <label>Catatan (Opsional)</label>
+        <input type="text" id="inputCatatan" placeholder="Contoh: Disetujui, atau stok habis...">
+      </div>
+
+      <div class="modal-actions" style="display: flex; gap: 10px; margin-top: 24px;">
+        <button onclick="document.getElementById('modalAksi').style.display='none'" class="btn-cancel">Tutup / Batal</button>
+        
+        <!-- Tombol Serahkan Barang (Khusus tahap penyerahan) -->
+        <button id="btnSerahkanBarang" class="btn-lab-aksi emas" style="display: none; flex: 1; padding: 14px; border-radius: var(--radius-pill); font-size: 1rem; justify-content: center;">📦 Serahkan Barang</button>
+        
+        <!-- Tombol Konfirmasi (Untuk setujui / tolak / terima kembali) -->
+        <button id="btnAksiKonfirmasi" class="btn-submit" style="display: none;">Konfirmasi</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="admin-labKep.js"></script>
+</body>
+</html>

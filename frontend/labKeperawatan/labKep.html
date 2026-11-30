@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lab Keperawatan - FIKES UPNVJ</title>
+  <link rel="stylesheet" href="../shared/style.css">
+  <script src="../shared/api.js"></script>
+  <script src="../shared/auth.js"></script>
+  <style>
+    /* Style khusus Lab */
+    .barang-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; max-height: 300px; overflow-y: auto; padding-right: 5px; }
+    .barang-item { display: flex; justify-content: space-between; align-items: center; background: var(--putih); border: 1px solid var(--abu-kotak); padding: 12px 16px; border-radius: var(--radius-md); }
+    .barang-info h4 { font-size: 0.95rem; color: var(--hijau-gelap); margin-bottom: 4px; }
+    .barang-info p { font-size: 0.75rem; color: var(--abu-teks); }
+    .barang-qty { width: 70px; padding: 8px; border: 1px solid var(--abu-kotak); border-radius: 6px; text-align: center; font-weight: bold; }
+    
+    .lab-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 10px; }
+    .lab-card { padding: 16px; border-radius: var(--radius-md); text-align: center; font-weight: 600; border: 2px solid transparent; cursor: pointer; transition: all 0.2s; }
+    .lab-card.tersedia { background: #E8F5E9; color: #2E7D32; border-color: #A5D6A7; }
+    .lab-card.terpakai { background: #FFEBEE; color: #C62828; border-color: #FFCDD2; cursor: not-allowed; opacity: 0.7; }
+    .lab-card.terpilih { border-color: var(--emas); background: var(--emas); color: var(--putih); box-shadow: 0 4px 10px rgba(193,146,70,0.4); }
+    
+    .badge-status { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; }
+    .status-Menunggu_Approval { background: #FFF3E0; color: #E65100; }
+    .status-Sebagian_Disetujui { background: #E3F2FD; color: #1565C0; }
+    .status-Disetujui { background: #E3F2FD; color: #1565C0; }
+    .status-Sedang_Dipinjam { background: #E8F5E9; color: #2E7D32; }
+    .status-Selesai { background: #E0F2F1; color: #00695C; }
+    .status-Ditolak { background: #FFEBEE; color: #C62828; }
+  </style>
+</head>
+<body>
+
+  <div id="mainPage" class="page-section" style="display:block;">
+    <header class="app-header">
+      <div class="header-content">
+        <div>
+          <h1>Lab Keperawatan</h1>
+          <p class="subtitle">FIKES UPNVJ</p>
+          <p id="userBadge" class="user-badge">Memuat...</p>
+        </div>
+        <div style="display: flex; gap: 10px;">
+          <a href="../beranda.html" class="btn-logout" style="text-decoration: none;">⬅️ Beranda</a>
+          <button onclick="logout()" class="btn-logout">🚪 Logout</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- MENU 1 BARIS -->
+      <div class="tab-menu">
+        <button class="tab-btn active" onclick="switchTab('tabPesan', this)">📝 Ajukan Peminjaman</button>
+        <button class="tab-btn" onclick="switchTab('tabRiwayat', this)">📋 Daftar Peminjaman Saya</button>
+      </div>
+
+      <!-- TAB 1: FORM PEMINJAMAN -->
+      <div id="tabPesan" class="tab-content" style="display: block;">
+        
+        <section class="control-card">
+          <h2 class="section-title" style="margin-bottom: 16px;">1. Informasi Kegiatan</h2>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Nama Penanggung Jawab *</label>
+              <input type="text" id="inNamaPJ" class="input-readonly" readonly>
+            </div>
+            <div class="form-group half">
+              <label>No HP / WA *</label>
+              <input type="tel" id="inNoHP" placeholder="08123456789">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Nama Dosen *</label>
+              <input type="text" id="inDosen" placeholder="Nama dosen pengampu">
+            </div>
+            <div class="form-group half">
+              <label>Program Studi *</label>
+              <select id="inProdi" onchange="toggleProdiLainnya()">
+                <option value="">-- Pilih Prodi --</option>
+                <option value="D3 Keperawatan">D3 Keperawatan</option>
+                <option value="S1 Keperawatan">S1 Keperawatan</option>
+                <option value="Profesi Ners">Profesi Ners</option>
+                <option value="S2 Keperawatan">S2 Keperawatan</option>
+                <option value="Lainnya">Lainnya (Isi Manual)</option>
+              </select>
+              <!-- Input manual jika pilih Lainnya -->
+              <input type="text" id="inProdiManual" placeholder="Ketik prodi Anda..." style="display: none; margin-top: 8px;">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Mata Kuliah *</label>
+              <input type="text" id="inMatkul" placeholder="Contoh: Keperawatan Dasar">
+            </div>
+            <div class="form-group half">
+              <label>Semester *</label>
+              <select id="inSemester">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                <option value="7">7</option><option value="8">8</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Prosedur Praktikum *</label>
+            <textarea id="inProsedur" rows="2" placeholder="Jelaskan singkat prosedur praktikum..."></textarea>
+          </div>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Jenis Kegiatan *</label>
+              <select id="inJenisKegiatan">
+                <option value="PJBL">PJBL</option>
+                <option value="OSCE">OSCE</option>
+                <option value="Praktik Mahasiswa dengan Dosen">Praktik Mahasiswa dengan Dosen</option>
+                <option value="Praktik Mahasiswa tanpa Dosen">Praktik Mahasiswa tanpa Dosen</option>
+                <option value="Matra">Matra</option>
+              </select>
+            </div>
+            <div class="form-group half">
+              <label>Tanggal Kegiatan *</label>
+              <input type="date" id="inTanggal">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Jam Mulai *</label>
+              <input type="time" id="inJamMulai" value="08:00">
+            </div>
+            <div class="form-group half">
+              <label>Jam Selesai *</label>
+              <input type="time" id="inJamSelesai" value="10:00">
+            </div>
+          </div>
+        </section>
+
+        <section class="control-card">
+          <h2 class="section-title" style="margin-bottom: 8px;">2. Pilih Lab</h2>
+          <div id="labGrid" class="lab-grid"></div>
+        </section>
+
+                <section class="control-card">
+          <h2 class="section-title" style="margin-bottom: 16px;">3. Pilih Barang</h2>
+          
+          <!-- BHP -->
+          <h3 style="font-size: 1rem; margin-bottom: 8px; color: var(--hijau-tosca);">🧪 Barang Habis Pakai (BHP)</h3>
+          <input type="text" id="searchBHP" onkeyup="filterBarang('BHP')" placeholder="🔍 Cari nama atau kode BHP..." style="width: 100%; padding: 10px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom: 10px;">
+          <div id="listBHP" class="barang-list"></div>
+          
+          <!-- INVENTARIS -->
+          <h3 style="font-size: 1rem; margin: 24px 0 8px 0; color: var(--hijau-tosca);">🔬 Barang Inventaris</h3>
+          <input type="text" id="searchINV" onkeyup="filterBarang('INV')" placeholder="🔍 Cari nama atau kode Inventaris..." style="width: 100%; padding: 10px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom: 10px;">
+          <div id="listInventaris" class="barang-list"></div>
+        </section>
+
+        <button class="btn-primary" onclick="submitPeminjaman()" style="margin-bottom: 40px;">Kirim Pengajuan Peminjaman ➔</button>
+      </div>
+
+      <!-- TAB 2: RIWAYAT TRANSAKSI -->
+      <div id="tabRiwayat" class="tab-content" style="display: none;">
+        <div class="control-card">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+            <h2 class="section-title" style="margin: 0;">Daftar Peminjaman Saya</h2>
+            <button onclick="loadTransaksiSaya()" class="btn-quick" style="padding: 8px 16px; flex: none;">🔄 Refresh</button>
+          </div>
+          <div id="listTransaksiSaya">
+            <p style="text-align: center; color: #999;">Memuat data...</p>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- MODAL DETAIL TRANSAKSI -->
+  <div id="modalDetail" class="modal-overlay">
+    <div class="modal-content">
+      <h2 id="modalTitle" class="modal-title">Detail Transaksi</h2>
+      <div id="modalBody" style="margin-top: 16px; font-size: 0.9rem; line-height: 1.6;"></div>
+      <div class="modal-actions" style="margin-top: 24px;">
+        <button onclick="document.getElementById('modalDetail').style.display='none'" class="btn-cancel">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH BARANG -->
+  <div id="modalTambah" class="modal-overlay">
+    <div class="modal-content">
+      <h2 class="modal-title">Tambah Barang Peminjaman</h2>
+      <p class="modal-subtitle">ID Trx: <span id="tambahIdTrx"></span></p>
+      
+      <div class="form-group">
+        <label>Cari Barang</label>
+        <input type="text" id="searchTambah" onkeyup="filterTambahBarang()" placeholder="Ketik nama barang..." style="width: 100%; padding: 10px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md);">
+      </div>
+
+      <div id="listTambahBarang" class="barang-list" style="max-height: 250px;"></div>
+
+      <div class="modal-actions">
+        <button onclick="document.getElementById('modalTambah').style.display='none'" class="btn-cancel">Batal</button>
+        <button onclick="submitTambahBarang()" class="btn-submit">Tambah Barang</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- MODAL KONFIRMASI PENGEMBALIAN -->
+  <div id="modalKembalikan" class="modal-overlay">
+    <div class="modal-content">
+      <h2 class="modal-title">Konfirmasi Pengembalian</h2>
+      <p class="modal-subtitle">ID Trx: <span id="kembaliIdTrx"></span></p>
+      <p style="font-size: 0.85rem; margin-bottom: 12px; color: #666;">Pastikan Anda membawa barang inventaris berikut ke laboran:</p>
+
+      <div id="listKembalikan" class="barang-list" style="max-height: 250px;"></div>
+
+      <div class="form-group" style="margin-top: 16px;">
+        <label>Catatan Kondisi (Opsional)</label>
+        <input type="text" id="catatanKembali" placeholder="Contoh: Semua alat dalam kondisi baik">
+      </div>
+
+      <div class="modal-actions">
+        <button onclick="document.getElementById('modalKembalikan').style.display='none'" class="btn-cancel">Batal</button>
+        <button onclick="submitPengembalian()" class="btn-submit">Ajukan Pengembalian</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="labKep.js"></script>
+</body>
+</html>

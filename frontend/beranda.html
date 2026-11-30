@@ -8,56 +8,158 @@
   <script src="shared/api.js"></script>
   <script src="shared/auth.js"></script>
   <script>
-    window.addEventListener("DOMContentLoaded", () => {
-      // Cek apakah user sudah login. Jika belum, tendang ke index.html
+    window.addEventListener("DOMContentLoaded", async () => {
       const user = checkAuth();
       if (user) {
         document.getElementById("userName").innerText = user.name;
         document.getElementById("userRole").innerText = user.role;
+        
+        if (user.role && (user.role.toLowerCase() === "administrator" || user.role.toLowerCase() === "admin")) {
+          document.getElementById("adminBadge").style.display = "inline-block";
+        }
+        //cekNotifikasiBatal(user.email);
       }
     });
+
+    async function cekNotifikasiBatal(email) {
+      try {
+        const res = await fetch(API_URL + "?action=getNotifikasiBatal&email=" + encodeURIComponent(email));
+        const data = await res.json();
+        if (data.success && data.data.length > 0) {
+          tampilkanModalBatal(data.data[0]);
+        }
+      } catch (err) { console.error("Gagal cek notifikasi", err); }
+    }
+
+    function tampilkanModalBatal(notif) {
+      const tgl = new Date(notif.date);
+      const hari = tgl.toLocaleDateString('id-ID', { weekday: 'long' });
+      const tanggal = tgl.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+      
+      const modalHTML = `
+        <div id="modalNotifBatal" class="modal-overlay" style="display: flex;">
+          <div class="modal-content" style="text-align: center; max-width: 450px;">
+            <div style="font-size: 3rem; margin-bottom: 10px;">⚠️</div>
+            <h3 class="modal-title" style="color: #c0392b;">Pemesanan Dibatalkan Otomatis</h3>
+            <p style="margin: 15px 0; color: #333; line-height: 1.6;">
+              Anda tidak melakukan konfirmasi email untuk kegiatan:<br>
+              <b>${notif.activity}</b><br><br>
+              Pada:<br>
+              <b>${hari}, ${tanggal}</b><br>
+              Jam: <b>${notif.start} - ${notif.end} WIB</b><br>
+              Ruangan: <b>${notif.roomId}</b>
+            </p>
+            <p style="color: var(--abu-teks); font-size: 0.9rem; margin-bottom: 20px;">
+              Karena melewati batas waktu 12 jam, ruangan telah dilepas.
+            </p>
+            <button onclick="tutupModalBatal('${notif.id}', ${notif.rowIndex})" class="btn-primary" style="width: 100%;">Mengerti</button>
+          </div>
+        </div>
+      `;
+      document.body.insertAdjacentHTML('beforeend', modalHTML);
+    }
+
+    async function tutupModalBatal(id, rowIndex) {
+      const modal = document.getElementById('modalNotifBatal');
+      if (modal) modal.style.display = 'none';
+      try {
+        await fetch(API_URL, { method: "POST", body: JSON.stringify({ action: "markNotifRead", rowIndex: rowIndex }) });
+        window.location.reload();
+      } catch (err) { console.log("Gagal update status notif", err); }
+    }
   </script>
 </head>
 <body>
 
-  <!-- Header -->
   <header class="app-header">
     <div class="header-content">
       <div>
         <h1>Sistem Terpadu FIKES</h1>
         <p class="subtitle">Universitas Pembangunan Nasional Veteran Jakarta</p>
-        <p class="user-badge">👤 <span id="userName"></span> (<span id="userRole"></span>)</p>
+        <p class="user-badge">👤 <span id="userName"></span> (<span id="userRole"></span>) <span id="adminBadge" style="display:none; background:var(--emas); color:#fff; padding: 2px 8px; border-radius:4px; font-weight:bold; font-size:0.7rem; margin-left:5px;">ADMIN</span></p>
       </div>
       <button onclick="logout()" class="btn-logout">🚪 Logout</button>
     </div>
   </header>
 
-  <!-- Menu Utama -->
   <main class="container" style="margin-top: 40px;">
     <h2 style="text-align: center; color: var(--hijau-gelap); margin-bottom: 30px;">Pilih Layanan</h2>
     
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
       
-      <!-- Menu Kelas -->
+      <!-- 1. Menu Kelas -->
       <a href="kelas/kelas.html" style="text-decoration: none;">
-        <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+        <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
           <div style="font-size: 3rem; margin-bottom: 10px;">🏢</div>
           <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Peminjaman Kelas</h3>
           <p style="color: var(--abu-teks); font-size: 0.9rem;">Pesan ruangan kelas untuk perkuliahan, rapat, dan kegiatan akademik lainnya.</p>
         </div>
       </a>
 
-      <!-- Menu GMeet -->
+      <!-- 2. Menu GMeet -->
       <a href="meet/meet.html" style="text-decoration: none;">
-        <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+        <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
           <div style="font-size: 3rem; margin-bottom: 10px;">🎥</div>
           <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Peminjaman Google Meet</h3>
           <p style="color: var(--abu-teks); font-size: 0.9rem;">Buat tautan Google Meet untuk rapat online dan kuliah daring.</p>
         </div>
       </a>
 
-    </div>
+      <!-- 3. Menu Lab Keperawatan -->
+      <div id="cardLabKeperawatan" style="display: none;">
+        <!-- Tampilan Mahasiswa/Dosen (Utuh seperti kotak Kelas) -->
+        <a href="labkeperawatan/labKep.html" id="linkMasukLab" style="text-decoration: none; display: block; height: 100%;">
+          <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+            <div style="font-size: 3rem; margin-bottom: 10px;">🧑‍⚕️</div>
+            <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Lab Keperawatan</h3>
+            <p style="color: var(--abu-teks); font-size: 0.9rem;">Peminjaman alat & bahan praktikum keperawatan.</p>
+          </div>
+        </a>
+
+        <!-- Tampilan Admin (Utuh seperti kotak Kelas, langsung masuk Dashboard) -->
+        <a href="labkeperawatan/admin-labKep.html" id="linkAdminLab" style="text-decoration: none; display: none; height: 100%;">
+          <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
+            <div style="font-size: 3rem; margin-bottom: 10px;">🧑‍⚕️</div>
+            <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Lab Keperawatan</h3>
+            <p style="color: var(--abu-teks); font-size: 0.9rem;">Sistem kelola peminjaman alat & bahan (Admin).</p>
+            <p style="color: var(--hijau-gelap); font-size: 0.9rem;">!!Masih Dalam Tahap Pengembangan!!</p>
+            <p style="color: var(--hijau-gelap); font-size: 0.9rem;">(SW x Eko Paraslianto)</p>
+          </div>
+        </a>
+      </div>
+
+    </div> <!-- Penutup grid -->
   </main>
 
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const session = getSession();
+      if (session && session.user) {
+        const role = (session.user.role || "").toLowerCase();
+        const prodi = (session.user.prodi || "").toLowerCase();
+        
+        const cardLab = document.getElementById("cardLabKeperawatan");
+        const linkMasukLab = document.getElementById("linkMasukLab");
+        const linkAdminLab = document.getElementById("linkAdminLab");
+
+        // 1. Jika Administrator / Admin / Laboran -> Tampilkan versi Admin
+        if (role === "administrator" || role === "admin" || role === "laboran") {
+          if (cardLab) cardLab.style.display = "block"; 
+          if (linkAdminLab) linkAdminLab.style.display = "block"; 
+          if (linkMasukLab) linkMasukLab.style.display = "none"; 
+        }
+
+        // 2. Jika Mahasiswa / Dosen Keperawatan -> Tampilkan versi User
+        const isProdiKeperawatan = ["s1 keperawatan", "profesi ners", "d3 keperawatan"].includes(prodi);
+        const isRoleUser = ["mahasiswa", "dosen"].includes(role);
+        
+        if (isRoleUser && isProdiKeperawatan) {
+          if (cardLab) cardLab.style.display = "block";
+          if (linkMasukLab) linkMasukLab.style.display = "block"; 
+          if (linkAdminLab) linkAdminLab.style.display = "none"; 
+        }
+      }
+    });
+  </script>
 </body>
 </html>

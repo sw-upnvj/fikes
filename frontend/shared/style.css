@@ -128,14 +128,51 @@ table td { color: var(--hijau-gelap); font-size: 0.9rem; font-weight: 500; paddi
 
 .modal-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(13, 59, 46, 0.6); backdrop-filter: blur(4px); z-index: 999; align-items: center; justify-content: center; padding: 20px; }
 .modal-overlay[style*="display: flex"] { display: flex !important; }
-.modal-content { background: var(--putih); padding: 32px 24px; border-radius: var(--radius-lg); width: 100%; max-width: 480px; box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2); max-height: 90vh; overflow-y: auto; }
+.modal-content { 
+  background: var(--putih); 
+  padding: 32px 24px; 
+  border-radius: var(--radius-lg); 
+  width: 100%; 
+  max-width: 600px; /* Diperlebar dari 480px */
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2); 
+  max-height: 90vh; 
+  overflow-y: auto; 
+}
 .modal-title { font-size: 1.25rem; font-weight: 700; color: var(--hijau-gelap); margin-bottom: 4px; }
 .modal-subtitle { font-size: 0.9rem; color: var(--emas); font-weight: 600; margin-bottom: 24px; }
 .form-row { display: flex; gap: 16px; }
 .form-group.half { flex: 1; }
-.modal-actions { display: flex; gap: 12px; margin-top: 24px; }
-.btn-cancel { flex: 1; padding: 14px; background: var(--putih); color: var(--hijau-gelap); border: 1px solid var(--abu-kotak); border-radius: var(--radius-pill); font-weight: 600; cursor: pointer; }
-.btn-submit { flex: 1; padding: 14px; background: var(--hijau-tosca); color: var(--putih); border: none; border-radius: var(--radius-pill); font-weight: 600; cursor: pointer; }
+/* --- TOMBOL MODAL --- */
+.modal-actions { 
+  display: flex; 
+  gap: 12px; 
+  margin-top: 24px; 
+  width: 100%; /* Pastikan selebar modal */
+}
+
+.btn-cancel { 
+  flex: 1; /* Tombol Batal ambil setengah */
+  padding: 14px; 
+  background: var(--putih); 
+  color: var(--hijau-gelap); 
+  border: 1px solid var(--abu-kotak); 
+  border-radius: var(--radius-pill); 
+  font-weight: 600; 
+  cursor: pointer; 
+  text-align: center;
+}
+
+.btn-submit { 
+  flex: 1; /* Tombol Konfirmasi ambil setengah */
+  padding: 14px; 
+  background: var(--hijau-tosca); 
+  color: var(--putih); 
+  border: none; 
+  border-radius: var(--radius-pill); 
+  font-weight: 600; 
+  cursor: pointer; 
+  text-align: center;
+}
 .btn-danger { flex: 1; padding: 14px; background: #FEE2E2; color: #DC2626; border: 1px solid #FCA5A5; border-radius: var(--radius-pill); font-weight: 600; cursor: pointer; }
 
 /* --- TAB MENU --- */
@@ -145,9 +182,31 @@ table td { color: var(--hijau-gelap); font-size: 0.9rem; font-weight: 500; paddi
 @media (max-width: 600px) { .tab-btn { min-width: 100%; } }
 
 /* --- MATRIKS & TOAST --- */
-#matrixTable { border-collapse: collapse; width: 100%; font-size: 0.8rem; }
-#matrixTable th, #matrixTable td { border: 1px solid #e0e0e0; }
-.matrix-scroll-wrapper { max-height: 70vh; overflow: auto; border: 1px solid var(--abu-kotak); border-radius: 8px; }
+/* --- MATRIKS JADWAL BULANAN (VERSI ANTI-GAGAL) --- */
+.matrix-container {
+  display: flex;
+  border: 1px solid var(--abu-kotak);
+  border-radius: 8px;
+  overflow: hidden;
+  max-height: 70vh;
+}
+
+.matrix-fixed {
+  width: 180px; /* Lebar kolom nama ruangan */
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #fff;
+  position: relative;
+  z-index: 2;
+  box-shadow: 2px 0 5px rgba(0,0,0,0.1); /* Efek bayangan pemisah */
+}
+
+.matrix-scroll {
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: auto;
+  position: relative;
+}
 .toast-container { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; align-items: center; width: calc(100% - 40px); max-width: 400px; }
 .toast { padding: 14px 18px; border-radius: var(--radius-md); color: #fff; font-size: 0.9rem; font-weight: 500; box-shadow: 0 6px 16px rgba(0,0,0,0.15); transform: translateY(120%); transition: transform 0.3s ease; width: 100%; text-align: center; }
 .toast.show { transform: translateY(0); }
@@ -212,3 +271,315 @@ table td { color: var(--hijau-gelap); font-size: 0.9rem; font-weight: 500; paddi
 }
 .akun-card.penuh h4 { color: var(--abu-teks); border-bottom: 1px solid rgba(0,0,0,0.05); padding-bottom: 8px; margin-bottom: 8px; }
 .akun-card.penuh small { color: #8A8070; font-size: 0.7rem; }
+
+/* ==================================================
+   MATRIKS REKAP 1 BULAN — FIT + SCROLL + FREEZE
+   (blok penimpa, taruh paling bawah biar menang)
+   ================================================== */
+
+/* "Nampan" pembungkus: bikin bisa di-scroll ke kanan & ke bawah */
+.matrix-container,
+.matrix-scroll-wrapper {
+  display: block !important;
+  width: 100% !important;
+  max-height: 65vh;          /* tinggi dibatasi -> scroll ATAS-BAWAH */
+  overflow: auto !important; /* scroll KIRI-KANAN + ATAS-BAWAH */
+  border: 1px solid var(--abu-kotak);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: none;
+}
+
+/* Tabel matriks: boleh LEBIH lebar dari nampan (memicu scroll), tapi minimal pas */
+#matrixTable {
+  border-collapse: separate;  /* kunci agar sel nempel (lawan global collapse) */
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  overflow: visible;
+  font-size: 0.8rem;
+}
+#matrixTable th, #matrixTable td { border: 1px solid #e0e0e0; }
+
+/* Baris TANGGAL: nempel ATAS (tetap terlihat saat scroll ke bawah) */
+#matrixTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: #f4f6f8;
+}
+
+/* Kolom NAMA RUANGAN: nempel KIRI (tetap terlihat saat scroll ke kanan) */
+#matrixTable tbody td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2 !important;
+  background: #fff;
+  box-shadow: 2px 0 4px -2px rgba(0,0,0,0.15);
+}
+
+/* Sudut kiri-atas ("Ruangan \ Tanggal"): nempel kiri+atas, paling depan */
+#matrixTable thead th:first-child {
+  z-index: 4 !important;
+  background: #f4f6f8;
+  box-shadow: 2px 0 4px -2px rgba(0,0,0,0.15);
+}
+
+/* ==========================================
+   TOMBOL AKSI LAB KEPERAWATAN (SERAGAM)
+   ========================================== */
+.btn-lab-aksi {
+  padding: 8px 16px;
+  border-radius: var(--radius-pill); /* Membuat bentuk kapsul */
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: all 0.2s;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Warna Tombol */
+.btn-lab-aksi.primary {
+  background: var(--hijau-tosca);
+  color: var(--putih);
+}
+.btn-lab-aksi.primary:hover { background: #155440; }
+
+.btn-lab-aksi.danger {
+  background: #FEE2E2;
+  color: #DC2626;
+  border-color: #FCA5A5;
+}
+.btn-lab-aksi.danger:hover { background: #FCA5A5; color: #991B1B; }
+
+.btn-lab-aksi.outline {
+  background: var(--putih);
+  color: var(--hijau-gelap);
+  border-color: var(--abu-kotak);
+}
+.btn-lab-aksi.outline:hover { background: var(--krem); }
+
+.btn-lab-aksi.emas {
+  background: var(--emas);
+  color: var(--putih);
+}
+.btn-lab-aksi.emas:hover { background: #a87c34; }
+
+.status-Menunggu_Approval_Tambahan { background: #FFF3E0; color: #E65100; border: 1px solid #FFCC80; }
+
+/* ============================================================
+   BONUS: STYLE BASE MODAL DETAIL
+   (sebelumnya class ini tidak ada style-nya sama sekali)
+   Berlaku untuk semua layar -> modal detail jadi rapi.
+   ============================================================ */
+.detail-header { position: relative; padding-right: 40px; }
+.detail-body { display: flex; flex-direction: column; }
+.detail-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+.detail-item:last-child { border-bottom: none; }
+.detail-label {
+  font-weight: 600;
+  color: var(--abu-teks);
+  font-size: 0.85rem;
+  flex: 0 0 auto;
+}
+.detail-value {
+  text-align: right;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  flex: 1;
+  color: var(--hijau-gelap);
+  font-weight: 500;
+}
+.close-btn {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: transparent;
+  border: none;
+  font-size: 1.25rem;
+  cursor: pointer;
+  color: var(--abu-teks);
+  padding: 4px 8px;
+  border-radius: 6px;
+  line-height: 1;
+}
+.close-btn:hover { background: #f0f0f0; color: var(--hijau-gelap); }
+
+/* ============================================================
+   RESPONSIVE MOBILE — FIKES UPNVJ (REVISI 2)
+   Semua aturan hanya aktif di lebar ≤ 768px / 600px / 400px.
+   Desktop 100% tidak berubah.
+   ============================================================ */
+
+/* ---------- TABLET & HP (≤ 768px) ---------- */
+@media (max-width: 768px) {
+  .app-header { padding: 12px 12px 0 12px; }
+  .header-content {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    text-align: center !important;
+    padding: 16px !important;
+    gap: 12px !important;
+  }
+  .header-content > div:first-child { text-align: center; }
+  .header-content h1 { font-size: 1.1rem; }
+  .subtitle { font-size: 0.78rem; }
+  .user-badge { font-size: 0.7rem; max-width: 100%; word-break: break-word; }
+  .btn-logout { padding: 8px 14px; font-size: 0.8rem; }
+  /* Tombol Logout langsung (beranda.html) -> full width */
+  .header-content > .btn-logout { width: 100%; }
+  /* Grup tombol Beranda+Logout (kelas.html) */
+  .header-content > div:not(:first-child) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+  }
+  .header-content > div:not(:first-child) > * {
+    flex: 1 1 auto;
+    text-align: center;
+  }
+}
+
+/* ---------- HP (≤ 600px) ---------- */
+@media (max-width: 600px) {
+  .page-section { padding: 12px; }
+  .container { padding: 16px 12px; }
+  .login-box { padding: 28px 20px !important; }
+
+  /* Modal umum */
+  .modal-overlay { padding: 12px; }
+  .modal-content {
+    padding: 20px 16px !important;
+    max-width: 100% !important;
+    border-radius: 12px !important;
+    max-height: 88vh !important;
+  }
+  .modal-title { font-size: 1.1rem; word-break: break-word; }
+  .modal-subtitle {
+    font-size: 0.8rem;
+    margin-bottom: 16px;
+    word-break: break-word;
+  }
+
+  /* Input 16px agar iOS tidak auto-zoom */
+  .form-group input,
+  .form-group select,
+  .form-group textarea,
+  .input-date,
+  .input-time,
+  #searchBooking,
+  #filterDate {
+    font-size: 16px !important;
+  }
+
+  /* Baris 2 kolom jadi tumpuk */
+  .form-row { flex-direction: column !important; gap: 0 !important; }
+
+  /* Tombol modal tumpuk full width */
+  .modal-actions { flex-direction: column !important; gap: 8px !important; }
+  .modal-actions button,
+  .btn-cancel,
+  .btn-submit,
+  .btn-danger {
+    flex: none !important;
+    width: 100% !important;
+  }
+
+  /* Detail modal: label di atas, nilai di bawah */
+  .detail-item { flex-direction: column; gap: 2px; padding: 8px 0; }
+  .detail-label {
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .detail-value { text-align: left; font-size: 0.9rem; }
+
+  /* Tab menu: scroll horizontal, tidak menumpuk 3 baris */
+  .tab-menu {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 6px;
+    gap: 6px !important;
+  }
+  .tab-btn {
+    min-width: auto !important;
+    flex: 0 0 auto !important;
+    padding: 10px 14px !important;
+    font-size: 0.8rem !important;
+    white-space: nowrap !important;
+  }
+
+  /* Quick dates: PAKSA 1 BARIS (override rule lama yang bikin column) */
+  .quick-dates {
+    flex-direction: row !important;
+    gap: 6px !important;
+  }
+  .btn-quick {
+    flex: 1 !important;
+    width: auto !important;
+    padding: 8px 4px !important;
+    font-size: 0.75rem !important;
+  }
+  .time-range { gap: 8px !important; }
+
+  /* Tabel daftar pemesan: horizontal scroll */
+  #tabDaftar table { min-width: 680px; font-size: 0.8rem; }
+  #tabDaftar th, #tabDaftar td { padding: 8px 6px !important; }
+
+  /* Kartu ruangan: 2 kolom rapat */
+  .room-grid { gap: 8px !important; }
+  .room-card {
+    flex: 1 1 calc(50% - 4px) !important;
+    min-width: 0 !important;
+    padding: 12px !important;
+    min-height: 110px !important;
+  }
+  .room-name { font-size: 0.85rem !important; }
+  .room-capacity { font-size: 0.65rem !important; }
+  .card-bottom { font-size: 0.72rem !important; }
+  .card-bottom small { font-size: 0.65rem !important; }
+
+  /* Kartu kontrol */
+  .control-card { padding: 16px !important; margin-bottom: 16px !important; }
+  .section-title { font-size: 1.05rem !important; margin-bottom: 12px !important; }
+  .control-card[onmouseover] { padding: 24px 16px !important; }
+
+  /* Matriks jadwal */
+  .matrix-scroll-wrapper {
+    max-height: 60vh !important;
+    -webkit-overflow-scrolling: touch;
+  }
+  #matrixTable { font-size: 0.68rem !important; }
+  #matrixTable th, #matrixTable td { padding: 6px 3px !important; }
+  #matrixTable thead th:first-child,
+  #matrixTable tbody td:first-child {
+    min-width: 110px !important;
+    font-size: 0.7rem !important;
+    padding: 8px 6px !important;
+  }
+}
+
+/* ---------- HP kecil (≤ 400px) ---------- */
+@media (max-width: 400px) {
+  .room-card {
+    flex: 1 1 100% !important;
+    min-height: 90px !important;
+  }
+  .header-content h1 { font-size: 1rem; }
+  .login-box { padding: 24px 16px !important; }
+}

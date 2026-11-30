@@ -1,4 +1,3 @@
-
 function parseTimeToMinutes(t) {
   if (!t || typeof t !== "string") return null;
   const m = t.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -8,6 +7,12 @@ function parseTimeToMinutes(t) {
   return h * 60 + min;
 }
 
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[c]));
+}
+
 function timesOverlap(startA, endA, startB, endB) {
   const sA = parseTimeToMinutes(startA), eA = parseTimeToMinutes(endA);
   const sB = parseTimeToMinutes(startB), eB = parseTimeToMinutes(endB);
@@ -15,20 +20,11 @@ function timesOverlap(startA, endA, startB, endB) {
   return sA < eB && eA > sB;
 }
 
-function showToast(message, type = "info", duration = 3500) {
-  let container = document.getElementById("toastContainer");
-  if (!container) { container = document.createElement("div"); container.id = "toastContainer"; container.className = "toast-container"; document.body.appendChild(container); }
-  const toast = document.createElement("div");
-  toast.className = "toast toast-" + type;
-  toast.innerHTML = `<span>${message}</span>`;
-  container.appendChild(toast);
-  requestAnimationFrame(() => toast.classList.add("show"));
-  setTimeout(() => { toast.classList.remove("show"); setTimeout(() => toast.remove(), 300); }, duration);
-}
-
 let currentUser = null;
 let liveBookings = [];
 let selectedExtraDates = [];
+let calendarYear = null;
+let calendarMonth = null; 
 
 const ROOMS = [
   { id: "rapat", name: "Ruang Rapat FIKES", capacity: null },
@@ -43,39 +39,46 @@ const ROOMS = [
   { id: "208", name: "Ruang 208", capacity: 55 }, { id: "301", name: "Ruang 301", capacity: 20 },
   { id: "302", name: "Ruang 302", capacity: 20 }, { id: "303", name: "Ruang 303", capacity: 20 },
   { id: "304", name: "Ruang 304", capacity: 20 }, { id: "305", name: "Ruang 305", capacity: 20 },
-  { id: "306", name: "Ruang 306", capacity: 20 }, { id: "307", name: "Ruang 307", capacity: 20 },
-  { id: "308", name: "Ruang 308", capacity: 20 }, { id: "309", name: "Ruang 309", capacity: 20 },
-  { id: "310", name: "Ruang 310", capacity: 20 }, { id: "407", name: "Ruang 407", capacity: 50 },
   { id: "408", name: "Ruang 408", capacity: 52 }, { id: "409", name: "Ruang 409", capacity: 50 },
   { id: "410", name: "Ruang 410", capacity: 44 }
 ];
 
-
-// ✅ LOGIKA SAAT REFRESH (PASTI TIDAK LOGOUT)
 window.addEventListener("DOMContentLoaded", () => {
-  // 1. Ambil sesi dari auth.js
   const session = getSession();
-  
-  // 2. Jika belum login, tendang ke halaman login utama
   if (!session || !session.user) {
     window.location.href = "../index.html";
     return;
   }
 
-  // 3. Set user aktif
   currentUser = session.user;
+
+    // CEK APAKAH USER BARU DATANG DARI LINK EMAIL
+  const urlParams = new URLSearchParams(window.location.search);
+  const confirmation = urlParams.get('confirmation');
+  const dateFromUrl = urlParams.get('date');
+
+  if (dateFromUrl) {
+    // Set tanggal di date picker sesuai link email
+    const datePicker = document.getElementById("datePicker");
+    if (datePicker) datePicker.value = dateFromUrl;
+  }
+
+  if (confirmation === 'ya') {
+    showToast("✅ Terima kasih! Pemesanan Anda telah berhasil dikonfirmasi.", "success", 5000);
+    // Hapus parameter dari URL agar tidak muncul terus saat di-refresh
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } else if (confirmation === 'tidak') {
+    showToast("❌ Pemesanan Anda telah dibatalkan.", "info", 5000);
+    window.history.replaceState({}, document.title, window.location.pathname);
+  }
   
-  // 4. Tampilkan nama user di header (jika elemennya ada)
   const userBadge = document.getElementById("userBadge");
   if (userBadge) {
     userBadge.innerText = `${currentUser.name} (${currentUser.role} - ${currentUser.prodi || '-'})`;
   }
   
-  // 5. Jalankan aplikasi
   fetchBookings().then(() => initApp());
 });
-
-
 
 async function fetchBookings() {
   try {
@@ -102,6 +105,7 @@ function initApp() {
   const datePicker = document.getElementById("datePicker");
   const today = new Date();
   datePicker.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  
   document.querySelectorAll(".btn-quick").forEach(btn => {
     btn.addEventListener("click", () => {
       const d = new Date(); d.setDate(d.getDate() + Number(btn.dataset.offset));
@@ -109,17 +113,21 @@ function initApp() {
       document.querySelectorAll(".btn-quick").forEach(b => b.classList.remove("active")); btn.classList.add("active"); renderRooms();
     });
   });
+  
   datePicker.addEventListener("change", renderRooms);
   document.getElementById("startTime").addEventListener("change", renderRooms);
   document.getElementById("endTime").addEventListener("change", renderRooms);
-  document.querySelector(".btn-quick[data-offset='0']").click();
+  
+  const todayBtn = document.querySelector(".btn-quick[data-offset='0']");
+  if (todayBtn) todayBtn.click();
+
   setInterval(async () => {
-    if (document.getElementById("mainPage").style.display === "block") {
-      await fetchBookings(); 
-      if (document.getElementById('tabDaftar').style.display === 'block') renderListBookings();
-      if (document.getElementById('tabRekap').style.display === 'block') renderMonthlyView();
-    }
-  }, 15000);
+    if (document.visibilityState !== "visible") return;
+    if (document.getElementById("mainPage").style.display !== "block") return;
+    await fetchBookings();
+    if (document.getElementById('tabDaftar').style.display === 'block') renderListBookings();
+    if (document.getElementById('tabRekap').style.display === 'block') renderMonthlyView();
+  }, 45000);
 }
 
 function renderRooms() {
@@ -139,10 +147,11 @@ function renderRooms() {
     const conflict = liveBookings.find(b => b.roomId === room.id.toString() && b.date === date && timesOverlap(start, end, b.start, b.end));
     const card = document.createElement("div");
     let cardClass = "available";
-    if (conflict) cardClass = conflict.status === 'unconfirmed' ? "unconfirmed" : "occupied";
+        // SAKLAR: selalu tampil sebagai terisi (tidak ada tampilan "belum konfirmasi")
+    if (conflict) cardClass = "occupied";
     card.className = "room-card " + cardClass; card.setAttribute("role", "button"); card.setAttribute("tabindex", "0");
 
-    const capacityLine = room.capacity ? `<div class="room-capacity">🪑 ${room.capacity} kursi</div>` : `<div class="room-capacity" style="opacity:0;">-</div>`; // Tetap render kosong agar grid sejajar
+    const capacityLine = room.capacity ? `<div class="room-capacity">🪑 ${room.capacity} kursi</div>` : `<div class="room-capacity" style="opacity:0;">-</div>`;
 
     if (conflict) {
       card.innerHTML = `<div class="card-top"><div class="room-name">${room.name}</div>${capacityLine}</div><div class="card-bottom"><strong>Dipakai: ${conflict.activity}</strong><br><small>(${conflict.email})</small><br><small>👁️ Klik untuk detail</small></div>`;
@@ -179,7 +188,12 @@ function closeModal() { document.getElementById("bookingModal").style.display = 
 
 async function submitBooking() {
   const btnSubmit = document.querySelector('.btn-submit'); const originalText = btnSubmit.innerText;
-  const activity = document.getElementById("formActivity").value.trim(); const phone = document.getElementById("formPhone").value.trim();
+  const activity = document.getElementById("formActivity").value.trim(); 
+  let phone = document.getElementById("formPhone").value.trim();
+  // Bersihkan nomor HP dari karakter aneh, spasi, strip, dan ubah awalan +62/0 menjadi 62
+  phone = phone.replace(/[^0-9]/g, ''); // Hanya ambil angka
+  if (phone.startsWith('0')) phone = '62' + phone.substring(1);
+  if (phone.startsWith('8')) phone = '62' + phone;
   if (!activity || !phone) { showToast("Nama Kegiatan dan No. HP wajib diisi!", "error"); return; }
 
   const start = document.getElementById("formStart").value; const end = document.getElementById("formEnd").value;
@@ -196,6 +210,14 @@ async function submitBooking() {
   let datesToBook = [];
   if (document.getElementById("bookingType").value === "single") { datesToBook.push(document.getElementById("formDate").value); } 
   else { if (selectedExtraDates.length === 0) { showToast("Pilih minimal 1 tanggal di kalender!", "error"); return; } datesToBook = [...selectedExtraDates]; }
+
+  const nowCheck = new Date();
+  const todayCheck = `${nowCheck.getFullYear()}-${String(nowCheck.getMonth() + 1).padStart(2, '0')}-${String(nowCheck.getDate()).padStart(2, '0')}`;
+  const pastDates = datesToBook.filter(d => d < todayCheck);
+  if (pastDates.length > 0) {
+    showToast(`Tanggal berikut sudah lewat: ${pastDates.join(", ")}. Silakan pilih tanggal lain.`, "error", 5000);
+    return;
+  }
 
   btnSubmit.innerText = "Memeriksa ketersediaan..."; btnSubmit.disabled = true;
   try {
@@ -217,11 +239,21 @@ async function submitBooking() {
         participantCount: document.getElementById("formCount").value, notes: document.getElementById("formNotes").value,
       };
       const formData = new URLSearchParams(); for (const key in payload) formData.append(key, payload[key]);
+      
       try {
         const res = await fetch(API_URL, { method: "POST", body: formData });
         const result = await res.json();
-        if (result.success) successCount++; else failedDates.push(date);
-      } catch (err) { failedDates.push(date); }
+        if (result.success) {
+          successCount++; 
+        } else {
+          failedDates.push(date);
+          console.error("Gagal booking tanggal " + date + ":", result.message);
+          alert("Gagal: " + (result.message || "Terjadi kesalahan di server"));
+        }
+      } catch (err) { 
+        failedDates.push(date); 
+        console.error(err);
+      }
     }
 
     if (successCount === datesToBook.length) showToast(`✅ ${successCount} pemesanan berhasil!`, "success");
@@ -233,25 +265,79 @@ async function submitBooking() {
 }
 
 function logout() {
-  // auth.js sudah punya fungsi logout, kita panggil itu
-  window.logout(); 
+  // Panggil fungsi logout dari auth.js secara langsung
+  if (typeof clearSession === 'function') {
+    clearSession();
+    window.location.href = "../index.html";
+  } else {
+    window.location.reload();
+  }
 }
 
 function openDetailModal(booking, room) {
   try {
     const dateObj = new Date(booking.date + "T00:00:00");
     const setText = (id, value) => { const el = document.getElementById(id); if (el) el.innerText = value || "-"; };
+    
     setText("detailRoomName", room.name);
     setText("detailDateTime", dateObj.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }) + " • " + booking.start + " - " + booking.end);
-    setText("detailCapacity", room.capacity ? room.capacity + " kursi" : "-"); setText("detailActivity", booking.activity);
-    setText("detailCourse", booking.courseName); setText("detailLecturer", booking.lecturerName);
-    setText("detailContact", booking.contactPerson + " (" + booking.contactPhone + ")"); setText("detailEmail", booking.email);
-    setText("detailNotes", booking.notes); setText("detailCount", booking.participantCount === "-" ? "-" : booking.participantCount + " orang");
+    setText("detailCapacity", room.capacity ? room.capacity + " kursi" : "-"); 
+    setText("detailActivity", booking.activity);
+    setText("detailCourse", booking.courseName); 
+    setText("detailLecturer", booking.lecturerName);
+    setText("detailEmail", booking.email);
+    setText("detailNotes", booking.notes); 
+    setText("detailCount", booking.participantCount === "-" ? "-" : booking.participantCount + " orang");
 
-    const btnCancel = document.getElementById("btnCancelBooking");
-    if (btnCancel && currentUser && booking.email.toLowerCase() === currentUser.email.toLowerCase()) {
-      if (booking.status === 'confirmed' || booking.status === 'unconfirmed') { btnCancel.style.display = "block"; btnCancel.dataset.id = booking.id; } else { btnCancel.style.display = "none"; }
-    } else if (btnCancel) { btnCancel.style.display = "none"; }
+    // --- BAGIAN KONTAK & WA ---
+    const elContact = document.getElementById("detailContact");
+    if (elContact) {
+      if (booking.contactPhone && booking.contactPhone !== "-") {
+        // Bersihkan nomor menjadi format WA (628...)
+        let waNumber = booking.contactPhone.replace(/[^0-9]/g, '');
+        if (waNumber.startsWith('0')) waNumber = '62' + waNumber.substring(1);
+        if (waNumber.startsWith('8')) waNumber = '62' + waNumber;
+
+        // Tampilkan nama, nomor yang bisa diklik, dan teks "Klik untuk WA"
+        elContact.innerHTML = `
+          ${esc(booking.contactPerson)} 
+          (<a href="https://wa.me/${waNumber}" target="_blank" style="color: var(--hijau-tosca); text-decoration: underline; font-weight: bold;">${esc(booking.contactPhone)}</a>)
+          <a href="https://wa.me/${waNumber}" target="_blank" style="display: inline-block; font-size: 0.75rem; background: #25D366; color: white; padding: 2px 6px; border-radius: 4px; text-decoration: none; margin-left: 5px;">💬 Klik untuk WA</a>
+        `;
+      } else {
+        elContact.innerText = booking.contactPerson + " (-)";
+      }
+    }
+
+        const btnCancel = document.getElementById("btnCancelBooking");
+    
+    if (btnCancel && currentUser) {
+      // Cek apakah role user adalah Administrator
+      const userRole = (currentUser.role || "").toString().toLowerCase();
+      const isAdmin = (userRole === "administrator" || userRole === "admin");
+      const isOwner = booking.email.toLowerCase() === currentUser.email.toLowerCase();
+
+      if (isAdmin || isOwner) {
+        if (booking.status === 'confirmed' || booking.status === 'unconfirmed') { 
+          btnCancel.style.display = "block"; 
+          btnCancel.dataset.id = booking.id; 
+          
+          // Ubah teks tombol jika Admin yang membatalkan pesanan orang lain
+          if (isAdmin && !isOwner) {
+            btnCancel.innerText = "Batalkan Booking (Admin)";
+          } else {
+            btnCancel.innerText = "Batalkan Booking";
+          }
+        } else { 
+          btnCancel.style.display = "none"; 
+        }
+      } else {
+        btnCancel.style.display = "none";
+      }
+    } else if (btnCancel) { 
+      btnCancel.style.display = "none"; 
+    }
+    
     document.getElementById("detailModal").style.display = "flex";
   } catch (err) { showToast("Gagal menampilkan detail.", "error"); }
 }
@@ -270,18 +356,111 @@ async function confirmCancelBooking() {
 
 function closeDetailModal() { document.getElementById("detailModal").style.display = "none"; }
 
+// ==========================================
+// FITUR BARU: DAFTAR PEMESAN (FILTER & HAPUS)
+// ==========================================
+
+function filterListBookings() {
+  renderListBookings();
+}
+
+function resetFilter() {
+  document.getElementById("searchBooking").value = "";
+  document.getElementById("filterDate").value = "";
+  renderListBookings();
+}
+
 function renderListBookings() {
-  const tbody = document.getElementById("listBookingBody"); tbody.innerHTML = "";
-  const sortedBookings = [...liveBookings].sort((a, b) => a.date !== b.date ? a.date.localeCompare(b.date) : a.start.localeCompare(b.start));
-  if (sortedBookings.length === 0) { tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; padding: 20px; color: #666;">Belum ada jadwal pemesanan.</td></tr>`; return; }
-  sortedBookings.forEach(b => {
-    const roomObj = ROOMS.find(r => r.id === b.roomId); const roomName = roomObj ? roomObj.name : b.roomId;
-    const dateObj = new Date(b.date + "T00:00:00"); const dateStr = dateObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-    let statusColor = b.status === 'unconfirmed' ? '#f39c12' : '#2ecc71'; let statusText = b.status === 'unconfirmed' ? '(Belum Konfirmasi)' : '';
-    const tr = document.createElement("tr"); tr.style.borderBottom = "1px solid #eee";
-    tr.innerHTML = `<td>${dateStr}</td><td>${b.start} - ${b.end}</td><td style="font-weight: bold; color: #1e3a5f;">${roomName}</td><td>${b.activity} <br><small style="color:${statusColor};">${statusText}</small></td><td>${b.contactPerson || b.email}</td>`;
+  const tbody = document.getElementById("listBookingBody"); 
+  tbody.innerHTML = "";
+  
+  // Ambil nilai dari input search & filter
+  const searchQuery = document.getElementById("searchBooking") ? document.getElementById("searchBooking").value.toLowerCase() : "";
+  const filterDate = document.getElementById("filterDate") ? document.getElementById("filterDate").value : "";
+
+  // Filter data
+  let filtered = liveBookings.filter(b => {
+    const roomObj = ROOMS.find(r => r.id === b.roomId); 
+    const roomName = roomObj ? roomObj.name.toLowerCase() : b.roomId.toLowerCase();
+    
+    // Pencarian (mencari di Ruangan, Kegiatan, dan Pemesan)
+    const matchSearch = roomName.includes(searchQuery) || 
+                        b.activity.toLowerCase().includes(searchQuery) || 
+                        (b.contactPerson && b.contactPerson.toLowerCase().includes(searchQuery)) ||
+                        (b.email && b.email.toLowerCase().includes(searchQuery));
+    
+    // Filter Tanggal
+    const matchDate = filterDate === "" || b.date === filterDate;
+
+    return matchSearch && matchDate;
+  });
+
+  // Urutkan berdasarkan tanggal dan jam
+  filtered.sort((a, b) => a.date !== b.date ? a.date.localeCompare(b.date) : a.start.localeCompare(b.start));
+
+  if (filtered.length === 0) { 
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; padding: 20px; color: #666;">Tidak ada pemesanan yang cocok dengan filter.</td></tr>`; 
+    return; 
+  }
+
+  // Cek Akses Admin
+  const userRole = (currentUser.role || "").toString().toLowerCase();
+  const isAdmin = (userRole === "administrator" || userRole === "admin");
+
+  filtered.forEach(b => {
+    const roomObj = ROOMS.find(r => r.id === b.roomId); 
+    const roomName = roomObj ? roomObj.name : b.roomId;
+    const dateObj = new Date(b.date + "T00:00:00"); 
+    const dateStr = dateObj.toLocaleDateString('id-ID', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+    
+        // SAKLAR: sembunyikan label "Belum Konfirmasi"
+    let statusColor = '#2ecc71'; 
+    let statusText = '';
+    
+    // Tentukan apakah tombol hapus muncul
+    const isOwner = b.email.toLowerCase() === currentUser.email.toLowerCase();
+    let btnHapus = "-";
+    
+    if (isAdmin || isOwner) {
+      btnHapus = `<button onclick="cancelBookingFromTable('${b.id}')" style="background:#FEE2E2; color:#DC2626; border:1px solid #FCA5A5; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:0.8rem;">🗑️ Hapus</button>`;
+    }
+
+    const tr = document.createElement("tr"); 
+    tr.style.borderBottom = "1px solid #eee";
+    tr.innerHTML = `
+      <td>${esc(dateStr)}</td>
+      <td>${esc(b.start)} - ${esc(b.end)}</td>
+      <td style="font-weight: bold; color: #1e3a5f;">${esc(roomName)}</td>
+      <td>${esc(b.activity)} <br><small style="color:${statusColor};">${esc(statusText)}</small></td>
+      <td>${esc(b.contactPerson || b.email)}</td>
+      <td style="text-align: center;">${btnHapus}</td>
+    `;
     tbody.appendChild(tr);
   });
+}
+
+async function cancelBookingFromTable(bookingId) {
+  if (!confirm("Yakin ingin membatalkan/menghapus pemesanan ini?")) return;
+  
+  const formData = new URLSearchParams(); 
+  formData.append("action", "cancelBooking"); 
+  formData.append("id", bookingId); 
+  formData.append("id_token", getToken());
+  
+  try {
+    const res = await fetch(API_URL, { method: "POST", body: formData }); 
+    const result = await res.json();
+    if (result.success) { 
+      showToast("✅ " + result.message, "success"); 
+      await fetchBookings(); 
+      renderListBookings();  
+    } 
+    else { 
+      showToast("❌ Gagal: " + (result.message || "Tidak diketahui"), "error"); 
+    }
+  } catch (err) { 
+    showToast("Gagal terhubung ke server.", "error"); 
+  }
 }
 
 function renderMonthlyView() {
@@ -307,8 +486,15 @@ function renderMonthlyView() {
       const bookings = liveBookings.filter(b => b.roomId === room.id && b.date === dateStr && b.status !== 'cancelled');
       let cellContent = ""; let cellBg = "#fff";
       if (bookings.length > 0) {
-        cellBg = bookings.some(b => b.status === 'unconfirmed') ? "var(--emas)" : "var(--hijau-tosca)";
-        cellContent = `<span style="color: white; font-size: 0.7rem; font-weight: bold;">${bookings.map(b => b.start).join(", ")}</span>`;
+        // SAKLAR: selalu hijau tosca (tidak ada tampilan "belum konfirmasi")
+        cellBg = "var(--hijau-tosca)";
+        cellContent = `<div style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; padding: 2px;">` + 
+          bookings.map(b => 
+            `<span style="color: white; font-size: 0.6rem; font-weight: bold; line-height: 1.3; white-space: nowrap;">
+               ${b.start}-${b.end}
+             </span>`
+          ).join("") + 
+        `</div>`;
       }
       const bookingsJson = encodeURIComponent(JSON.stringify(bookings));
       tbody += `<td style="padding: 6px 4px; border: 1px solid #ddd; background: ${cellBg}; cursor: ${bookings.length > 0 ? 'pointer' : 'default'}; border-radius: 4px;" ${bookings.length > 0 ? `onclick="openDetailFromMatrix('${bookingsJson}', '${room.name}')"` : ''}>${cellContent}</td>`;
@@ -322,7 +508,10 @@ function openDetailFromMatrix(bookingsJson, roomName) {
   const bookings = JSON.parse(decodeURIComponent(bookingsJson)); if (!bookings || bookings.length === 0) return;
   if (bookings.length === 1) { openDetailModal(bookings[0], ROOMS.find(r => r.name === roomName) || { name: roomName, id: bookings[0].roomId }); return; }
   const safeRoomName = roomName.replace(/'/g, "\\'");
-  const list = bookings.map((b) => { const encoded = encodeURIComponent(JSON.stringify(b)); return `<div class="matrix-booking-item" onclick="openDetailFromMatrixSingle('${encoded}', '${safeRoomName}')"><strong>${b.start} - ${b.end}</strong> — ${b.activity}<br><small>${b.contactPerson || b.email}</small></div>`; }).join("");
+  const list = bookings.map((b) => {
+  const encoded = encodeURIComponent(JSON.stringify(b));
+  return `<div class="matrix-booking-item" onclick="openDetailFromMatrixSingle('${encoded}', '${safeRoomName}')"><strong>${esc(b.start)} - ${esc(b.end)}</strong> — ${esc(b.activity)}<br><small>${esc(b.contactPerson || b.email)}</small></div>`;
+}).join("");
   let modal = document.getElementById("matrixListModal");
   if (!modal) {
     modal = document.createElement("div"); modal.id = "matrixListModal"; modal.className = "modal-overlay";
@@ -349,31 +538,90 @@ function switchTab(tabId) {
 function toggleBookingType() {
   const type = document.getElementById("bookingType").value;
   const multipleContainer = document.getElementById("multipleDateContainer");
-  if (type === "multiple") { multipleContainer.style.display = "block"; renderMiniCalendar(); } else { multipleContainer.style.display = "none"; }
+  if (type === "multiple") {
+    const baseDateStr = document.getElementById("formDate").value;
+    const baseDate = new Date(baseDateStr + "T00:00:00");
+    calendarYear = baseDate.getFullYear();
+    calendarMonth = baseDate.getMonth();
+    multipleContainer.style.display = "block";
+    renderMiniCalendar();
+  } else {
+    multipleContainer.style.display = "none";
+  }
 }
 
 function renderMiniCalendar() {
-  const grid = document.getElementById("calendarGrid"); grid.innerHTML = ""; selectedExtraDates = [];
-  const baseDateStr = document.getElementById("formDate").value; const baseDate = new Date(baseDateStr + "T00:00:00");
-  const year = baseDate.getFullYear(); const month = baseDate.getMonth();
-  ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(day => { grid.innerHTML += `<div style="font-size: 0.7rem; font-weight: bold; color: var(--hijau-gelap); padding-bottom: 4px;">${day}</div>`; });
-  let firstDay = new Date(year, month, 1).getDay(); firstDay = firstDay === 0 ? 6 : firstDay - 1;
+  const grid = document.getElementById("calendarGrid");
+  grid.innerHTML = "";
+
+  if (calendarYear === null || calendarMonth === null) {
+    const baseDateStr = document.getElementById("formDate").value;
+    const baseDate = new Date(baseDateStr + "T00:00:00");
+    calendarYear = baseDate.getFullYear();
+    calendarMonth = baseDate.getMonth();
+  }
+
+  const baseDateStr = document.getElementById("formDate").value;
+  const baseDate = new Date(baseDateStr + "T00:00:00");
+
+  const bulanNama = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+  const navHtml = `
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; grid-column: 1/-1;">
+      <button type="button" onclick="geserKalender(-1)" style="background:var(--hijau-tosca); color:#fff; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer; font-weight:bold;">‹</button>
+      <span style="font-weight:700; color:var(--hijau-gelap); font-size:0.85rem;">${bulanNama[calendarMonth]} ${calendarYear}</span>
+      <button type="button" onclick="geserKalender(1)" style="background:var(--hijau-tosca); color:#fff; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer; font-weight:bold;">›</button>
+    </div>`;
+  grid.innerHTML = navHtml;
+
+  ['Sen','Sel','Rab','Kam','Jum','Sab','Min'].forEach(day => {
+    const isWeekend = (day === 'Sab' || day === 'Min');
+    grid.innerHTML += `<div style="font-size:0.7rem; font-weight:bold; color:${isWeekend ? '#e74c3c' : 'var(--hijau-gelap)'}; padding-bottom:4px;">${day}</div>`;
+  });
+
+  let firstDay = new Date(calendarYear, calendarMonth, 1).getDay();
+  firstDay = firstDay === 0 ? 6 : firstDay - 1;
   for (let i = 0; i < firstDay; i++) { grid.innerHTML += `<div></div>`; }
-  const daysInMonth = new Date(year, month + 1, 0).getDate(); const roomId = document.getElementById("formRoomId").value;
-  const start = document.getElementById("formStart").value; const end = document.getElementById("formEnd").value;
+
+  const daysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+  const roomId = document.getElementById("formRoomId").value;
+  const start = document.getElementById("formStart").value;
+  const end = document.getElementById("formEnd").value;
+
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
 
   for (let d = 1; d <= daysInMonth; d++) {
-    const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    const dateStr = `${calendarYear}-${String(calendarMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const dayOfWeek = new Date(calendarYear, calendarMonth, d).getDay(); 
+    const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+    const isPast = dateStr < todayStr;
     const isOverlap = liveBookings.find(b => b.roomId === roomId && b.date === dateStr && timesOverlap(start, end, b.start, b.end));
-    let cellStyle = "padding: 6px 0; border-radius: 4px; font-size: 0.8rem; cursor: pointer; transition: all 0.2s;";
-    if (isOverlap) { cellStyle += "background: #e0e0e0; color: #999; cursor: not-allowed;"; grid.innerHTML += `<div style="${cellStyle}">${d}</div>`; } 
-    else {
-      cellStyle += "background: #fff; border: 1px solid var(--abu-kotak); color: var(--hijau-gelap); font-weight: bold;";
+
+    let cellStyle = "padding:6px 0; border-radius:4px; font-size:0.8rem; transition:all 0.2s;";
+
+    if (isWeekend) {
+      cellStyle += "background:#f9f9f9; color:#bbb; cursor:not-allowed; border:1px solid #eee;";
+      grid.innerHTML += `<div style="${cellStyle}" title="Hari libur">${d}</div>`;
+    } else if (isPast) {
+      cellStyle += "background:#f5f5f5; color:#bbb; cursor:not-allowed; text-decoration:line-through;";
+      grid.innerHTML += `<div style="${cellStyle}" title="Tanggal sudah lewat">${d}</div>`;
+    } else if (isOverlap) {
+      cellStyle += "background:#e0e0e0; color:#999; cursor:not-allowed;";
+      grid.innerHTML += `<div style="${cellStyle}">${d}</div>`;
+    } else {
+      cellStyle += "background:#fff; border:1px solid var(--abu-kotak); color:var(--hijau-gelap); font-weight:bold; cursor:pointer;";
       const cellId = `cal-${dateStr}`;
-      grid.innerHTML += `<div id="${cellId}" style="${cellStyle}" onclick="toggleDateSelection('${dateStr}', '${cellId}')">${d}</div>`;
+      grid.innerHTML += `<div id="${cellId}" style="${cellStyle}" onclick="toggleDateSelection('${dateStr}','${cellId}')">${d}</div>`;
       if (dateStr === baseDateStr) toggleDateSelection(dateStr, cellId);
     }
   }
+}
+
+function geserKalender(arah) {
+  calendarMonth += arah;
+  if (calendarMonth > 11) { calendarMonth = 0; calendarYear++; }
+  if (calendarMonth < 0)  { calendarMonth = 11; calendarYear--; }
+  renderMiniCalendar();
 }
 
 function toggleDateSelection(dateStr, cellId) {
