@@ -1,0 +1,10 @@
+credentials/
+*.json
+.env
+.flask_secret
+__pycache__/
+*.pyc
+venv/
+.venv/
+* - Copy.py
+

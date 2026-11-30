@@ -1,23 +1,72 @@
 import os
 import re
 import time
-from datetime import datetime, timedelta
+import json
+import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from functools import wraps
+from datetime import datetime, timedelta, timezone
 from flask import Flask, request, jsonify
 from flask_cors import CORS
-from google.oauth2 import service_account
+from google.oauth2 import service_account, id_token as google_id_token
+from google.auth.transport import requests as google_requests
 from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
+from itsdangerous import URLSafeTimedSerializer, BadSignature, SignatureExpired
 import requests
-import json
 
 app = Flask(__name__)
-CORS(app, resources={r"/*": {"origins": "*"}}) 
+
+# CORS: bisa dibatasi lewat env CORS_ORIGINS (pisah dengan koma), default * untuk kompatibilitas Ngrok/LiveServer
+_cors_env = os.environ.get('CORS_ORIGINS', '*').strip()
+_cors_origins = '*' if _cors_env == '*' else [o.strip() for o in _cors_env.split(',') if o.strip()]
+CORS(app, resources={
+    r"/*": {
+        "origins": _cors_origins,
+        "allow_headers": ["Content-Type", "Authorization", "ngrok-skip-browser-warning"],
+        "methods": ["GET", "POST", "OPTIONS"]
+    }
+})
 
 # ========== KONFIGURASI ==========
-CREDENTIALS_FILE = 'credentials/google_credentials.json'
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+CREDENTIALS_FILE = os.environ.get(
+    'GOOGLE_APPLICATION_CREDENTIALS',
+    os.path.join(BASE_DIR, 'credentials', 'google_credentials.json')
+)
+GOOGLE_CLIENT_ID = os.environ.get(
+    'GOOGLE_CLIENT_ID',
+    '25545982602-uf1e2dgiki7d337l65oe2t559b2oat3b.apps.googleusercontent.com'
+)
+ALLOWED_DOMAINS = ('upnvj.ac.id', 'mahasiswa.upnvj.ac.id')
+SESSION_MAX_AGE = 7 * 24 * 60 * 60  # 7 hari
+WIB = timezone(timedelta(hours=7))
+
+def _load_or_create_secret():
+    env_secret = os.environ.get('FLASK_SECRET_KEY')
+    if env_secret:
+        return env_secret
+    secret_path = os.path.join(BASE_DIR, '.flask_secret')
+    try:
+        if os.path.exists(secret_path):
+            with open(secret_path, 'r', encoding='utf-8') as f:
+                val = f.read().strip()
+                if val:
+                    return val
+        val = secrets.token_urlsafe(48)
+        with open(secret_path, 'w', encoding='utf-8') as f:
+            f.write(val)
+        return val
+    except Exception:
+        return secrets.token_urlsafe(48)
+
+SECRET_KEY = _load_or_create_secret()
+_serializer = URLSafeTimedSerializer(SECRET_KEY, salt='fikes-session-v1')
 
 # ✅ DAFTAR URL (SAAT INI 1 DULU)
 APPS_SCRIPT_URLS = {
-    "GMeet 1": "https://script.google.com/macros/s/AKfycbz-Szf7PXSSJPSEAddGSfGksyjU49d_U0ASyepGZszXDtV9pQPmbb5-2yHh3197X-DmgA/exec" # GANTI DENGAN URL /exec GMEET 1
+    "GMeet 1": "https://script.google.com/macros/s/AKfycbz-Szf7PXSSJPSEAddGSfGksyjU49d_U0ASyepGZszXDtV9pQPmbb5-2yHh3197X-DmgA/exec"
 }
 
 AKUN_MAP = {
@@ -34,21 +83,95 @@ AKUN_MAP = {
     "GMeet 11": "zoomfikes11@upnvj.ac.id",
 }
 
+AKUN_LOCKS = {akun: threading.Lock() for akun in AKUN_MAP}
+
 # Kredensial Calendar
+creds = None
 try:
     scopes = ['https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/calendar.events']
     creds = service_account.Credentials.from_service_account_file(CREDENTIALS_FILE, scopes=scopes)
 except Exception as e:
     print(f"❌ Gagal memuat credentials Calendar: {e}")
 
-# ========== 1. FUNGSI DATABASE (LOGIN) ==========
+# ========== HELPER AUTH & VALIDASI ==========
+def verify_google_token(token_str):
+    info = google_id_token.verify_oauth2_token(
+        token_str,
+        google_requests.Request(),
+        GOOGLE_CLIENT_ID
+    )
+    email = (info.get('email') or '').strip().lower()
+    if not info.get('email_verified') or not any(email.endswith('@' + d) for d in ALLOWED_DOMAINS):
+        raise ValueError('Email bukan domain UPNVJ yang terverifikasi.')
+    return email, info
+
+def create_session_token(user_dict):
+    return _serializer.dumps({
+        'email': user_dict['email'].lower(),
+        'nama': user_dict['nama'],
+        'role': user_dict.get('role', 'User')
+    })
+
+def require_auth(fn):
+    @wraps(fn)
+    def wrapper(*args, **kwargs):
+        auth_header = request.headers.get('Authorization', '')
+        if not auth_header.startswith('Bearer '):
+            return jsonify({"success": False, "error": "UNAUTHORIZED", "message": "Sesi tidak ditemukan. Silakan login terlebih dahulu."}), 401
+        token = auth_header[7:].strip()
+        if not token:
+            return jsonify({"success": False, "error": "UNAUTHORIZED", "message": "Token kosong."}), 401
+
+        try:
+            user_data = _serializer.loads(token, max_age=SESSION_MAX_AGE)
+            request.current_user = user_data
+            return fn(*args, **kwargs)
+        except (SignatureExpired, BadSignature):
+            pass
+
+        # Fallback: jika client mengirim Google id_token yang masih fresh
+        try:
+            email, _ = verify_google_token(token)
+            hasil = cek_login_sheets(email)
+            if not hasil.get('success'):
+                return jsonify({"success": False, "error": "UNAUTHORIZED", "message": "Akun belum terdaftar."}), 401
+            request.current_user = hasil['user']
+            return fn(*args, **kwargs)
+        except Exception:
+            return jsonify({"success": False, "error": "UNAUTHORIZED", "message": "Sesi telah berakhir. Silakan login ulang."}), 401
+    return wrapper
+
+def validate_date_time(tanggal, jam_mulai, jam_selesai):
+    if not tanggal or not jam_mulai or not jam_selesai:
+        return None, None, "Tanggal, jam mulai, dan jam selesai wajib diisi."
+    if not re.match(r'^\d{4}-\d{2}-\d{2}$', tanggal):
+        return None, None, "Format tanggal tidak valid (YYYY-MM-DD)."
+    if not re.match(r'^\d{2}:\d{2}$', jam_mulai) or not re.match(r'^\d{2}:\d{2}$', jam_selesai):
+        return None, None, "Format jam tidak valid (HH:MM)."
+    try:
+        start_dt = datetime.strptime(f"{tanggal} {jam_mulai}", "%Y-%m-%d %H:%M").replace(tzinfo=WIB)
+        end_dt = datetime.strptime(f"{tanggal} {jam_selesai}", "%Y-%m-%d %H:%M").replace(tzinfo=WIB)
+    except ValueError:
+        return None, None, "Tanggal atau jam tidak valid."
+    if start_dt >= end_dt:
+        return None, None, "Jam selesai harus lebih lambat dari jam mulai."
+    return start_dt, end_dt, None
+
+def _is_event_owner(ev, user):
+    desc = (ev.get('description') or '').lower()
+    email = (user.get('email') or '').lower()
+    role = (user.get('role') or '').lower()
+    if role == 'admin':
+        return True
+    return bool(email) and (email in desc)
+
+# ========== 1. FUNGSI DATABASE (LOGIN & REFRESH) ==========
 def cek_login_sheets(email_input):
     try:
-        # Kita pakai URL GMeet 1 untuk login
         url_login = APPS_SCRIPT_URLS["GMeet 1"]
-        resp = requests.get(f"{url_login}?action=checkUser&email={email_input}", timeout=10)
+        resp = requests.get(f"{url_login}?action=checkUser", params={"email": email_input}, timeout=10)
         data = resp.json()
-        
+
         if data.get("registered"):
             return {
                 "success": True,
@@ -61,74 +184,107 @@ def cek_login_sheets(email_input):
         else:
             return {"success": False, "error": "BELUM_TERDAFTAR", "message": "Email belum terdaftar."}
     except Exception as e:
-        return {"success": False, "message": f"Error Database: {str(e)}"}
+        print(f"Error cek_login_sheets: {e}")
+        return {"success": False, "message": "Gagal menghubungi database user."}
 
 @app.route('/api/login', methods=['POST'])
 def login():
-    data = request.json
-    email = data.get('email')
-    if not email: return jsonify({"success": False, "message": "Email kosong"}), 400
-        
-    hasil = cek_login_sheets(email)
+    data = request.json or {}
+    token = data.get('id_token')
+    if not token:
+        return jsonify({"success": False, "message": "id_token wajib disertakan"}), 400
+
+    try:
+        verified_email, _ = verify_google_token(token)
+    except Exception:
+        return jsonify({"success": False, "error": "INVALID_TOKEN", "message": "Token Google tidak valid atau kedaluwarsa."}), 401
+
+    hasil = cek_login_sheets(verified_email)
     if hasil["success"]:
-        return jsonify(hasil), 200
+        session_token = create_session_token(hasil["user"])
+        return jsonify({"success": True, "user": hasil["user"], "token": session_token}), 200
     else:
         if hasil.get("error") == "BELUM_TERDAFTAR":
             return jsonify(hasil), 404
         return jsonify(hasil), 500
 
-# ========== 2. FUNGSI CEK JADWAL ==========
-@app.route('/api/cek-jadwal', methods=['POST'])
-def cek_jadwal():
-    data = request.json
-    tanggal = data.get('tanggal')
-    jam_mulai = data.get('jam_mulai')
-    jam_selesai = data.get('jam_selesai')
-    user_email = data.get('email')
-    user_nama = data.get('nama')
+@app.route('/api/refresh-session', methods=['POST'])
+@require_auth
+def refresh_session():
+    new_token = create_session_token(request.current_user)
+    return jsonify({"success": True, "token": new_token, "user": request.current_user}), 200
 
-    hasil_jadwal = {}
+# ========== 2. FUNGSI CEK JADWAL (PARALEL) ==========
+def _cek_satu_akun(akun, email_akun, time_min, time_max, jam_mulai, jam_selesai, user):
+    try:
+        if creds is None:
+            return akun, {"status": "error"}
+        delegated_creds = creds.with_subject(email_akun)
+        service = build('calendar', 'v3', credentials=delegated_creds, cache_discovery=False)
+
+        events_result = service.events().list(
+            calendarId='primary', timeMin=time_min, timeMax=time_max,
+            singleEvents=True, orderBy='startTime'
+        ).execute()
+
+        events = events_result.get('items', [])
+        if events:
+            ev = events[0]
+            topik = ev.get('summary', 'Tanpa Judul')
+            desc = ev.get('description', '')
+            is_milik_sendiri = any(_is_event_owner(e, user) for e in events)
+
+            pic_name = "Tidak diketahui"
+            if "oleh " in desc:
+                pic_name = desc.split("oleh ", 1)[1].split(".", 1)[0].strip()
+
+            meet_link = ev.get('hangoutLink', '')
+            mc = ''
+            if meet_link:
+                m = re.search(r'meet\.google\.com/([a-z\-]+)', meet_link)
+                if m:
+                    mc = m.group(1)
+
+            return akun, {
+                "status": "terisi",
+                "topik": topik,
+                "pic": pic_name,
+                "waktu": f"{jam_mulai} - {jam_selesai}",
+                "is_milik_sendiri": is_milik_sendiri,
+                "event_id": ev.get('id'),
+                "meeting_code": mc,
+                "total_bentrok": len(events)
+            }
+        return akun, {"status": "kosong"}
+    except Exception as e:
+        print(f"Error cek {akun}: {e}")
+        return akun, {"status": "error"}
+
+@app.route('/api/cek-jadwal', methods=['POST'])
+@require_auth
+def cek_jadwal():
+    data = request.json or {}
+    tanggal = (data.get('tanggal') or '').strip()
+    jam_mulai = (data.get('jam_mulai') or '').strip()
+    jam_selesai = (data.get('jam_selesai') or '').strip()
+
+    _, _, err_msg = validate_date_time(tanggal, jam_mulai, jam_selesai)
+    if err_msg:
+        return jsonify({"success": False, "error": err_msg}), 400
+
     time_min = f"{tanggal}T{jam_mulai}:00+07:00"
     time_max = f"{tanggal}T{jam_selesai}:00+07:00"
+    user = request.current_user
 
-    for akun, email in AKUN_MAP.items():
-        try:
-            delegated_creds = creds.with_subject(email)
-            service = build('calendar', 'v3', credentials=delegated_creds)
-
-            events_result = service.events().list(
-                calendarId='primary', timeMin=time_min, timeMax=time_max,
-                singleEvents=True, orderBy='startTime'
-            ).execute()
-            
-            events = events_result.get('items', [])
-            
-            if events:
-                ev = events[0]
-                topik = ev.get('summary', 'Tanpa Judul')
-                desc = ev.get('description', '')
-                is_milik_sendiri = (user_email in desc) or (user_nama in topik)
-
-                pic_name = "Tidak diketahui"
-                if "oleh " in desc:
-                    pic_name = desc.split("oleh ")[1].split(".")[0]
-
-                meet_link = ev.get('hangoutLink', '')
-                mc = ''
-                if meet_link:
-                    m = re.search(r'meet\.google\.com/([a-z\-]+)', meet_link)
-                    if m: mc = m.group(1)
-
-                hasil_jadwal[akun] = {
-                    "status": "terisi", "topik": topik, "pic": pic_name,
-                    "waktu": f"{jam_mulai} - {jam_selesai}", "is_milik_sendiri": is_milik_sendiri,
-                    "event_id": ev.get('id'), "meeting_code": mc
-                }
-            else:
-                hasil_jadwal[akun] = {"status": "kosong"}
-        except Exception as e:
-            print(f"Error cek {akun}: {e}")
-            hasil_jadwal[akun] = {"status": "error"}
+    hasil_jadwal = {}
+    with ThreadPoolExecutor(max_workers=len(AKUN_MAP)) as executor:
+        futures = [
+            executor.submit(_cek_satu_akun, akun, email, time_min, time_max, jam_mulai, jam_selesai, user)
+            for akun, email in AKUN_MAP.items()
+        ]
+        for fut in as_completed(futures):
+            akun, status_obj = fut.result()
+            hasil_jadwal[akun] = status_obj
 
     return jsonify({"success": True, "data": hasil_jadwal})
 

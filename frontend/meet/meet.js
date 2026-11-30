@@ -41,13 +41,16 @@ function generateKotakAkun() {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000);
 
-    fetch('http://127.0.0.1:5000/api/cek-jadwal', {
+        fetch(FLASK_URL + '/api/cek-jadwal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            tanggal: tanggal, jam_mulai: jamMulai, jam_selesai: jamSelesai,
-            email: userAktif.email, nama: userAktif.nama
-        }),
+        body: JSON.stringify({ 
+            tanggal: tanggal,        // <-- Saya buang meeting_code karena tidak dipakai di cek jadwal
+            jam_mulai: jamMulai,
+            jam_selesai: jamSelesai,
+            email: userAktif.email,
+            nama: userAktif.nama
+        }),                          // <-- TAMBAHKAN KOMA DI SINI
         signal: controller.signal
     })
     .then(res => res.json())
@@ -103,7 +106,8 @@ function setTanggal(offsetDays) {
 
     let date = new Date();
     date.setDate(date.getDate() + offsetDays);
-    let formattedDate = date.toISOString().split('T')[0];
+    // ✅ Pakai waktu lokal, bukan UTC
+        const formattedDate = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     document.getElementById('input-tanggal').value = formattedDate;
     
     if(userAktif) generateKotakAkun();
@@ -142,12 +146,12 @@ function bukaDetailRapat(akun, topik, pic, waktu, id, isMilikSendiri, code) {
 
 function tutupModal() { document.getElementById('modal-detail').style.display = 'none'; }
 function klikLuarModal(event) { if (event.target.id === 'modal-detail') tutupModal(); }
-function editMeeting() { alert("Fitur Edit Meeting akan segera hadir!"); }
+function editMeeting() { showToast("Fitur Edit Meeting akan segera hadir!"); }
 
 function hapusMeeting() {
     if (!meetingIdAkanDihapus) return;
     if (confirm("Apakah Anda yakin ingin menghapus meeting ini?")) {
-        fetch('http://127.0.0.1:5000/api/hapus-meeting', {
+        fetch(FLASK_URL + '/api/hapus-meeting', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ akun: akunDetailSaatIni, event_id: meetingIdAkanDihapus, meeting_code: meetingCodeAkanDihapus })
@@ -155,11 +159,11 @@ function hapusMeeting() {
         .then(res => res.json())
         .then(data => {
             if (data.success) {
-                alert("✅ Meeting berhasil dihapus dari Google Calendar!");
+                showToast("✅ Meeting berhasil dihapus dari Google Calendar!");
                 tutupModal();
                 generateKotakAkun();
             } else {
-                alert("Gagal menghapus: " + data.error);
+                showToast("Gagal menghapus: " + data.error);
             }
         });
     }
@@ -171,14 +175,14 @@ function buatMeeting() {
     const jamSelesai = document.getElementById('input-jam-selesai').value;
     const topik = document.getElementById('input-topik').value;
 
-    if (!tanggal || !jamMulai || !jamSelesai || topik.trim() === "") { alert("Mohon lengkapi Tanggal, Jam, dan Topik!"); return; }
-    if (jamMulai >= jamSelesai) { alert("Jam Selesai harus lebih lambat dari Jam Mulai!"); return; }
-    if (!akunTerpilih) { alert("Silakan pilih akun Google Meet!"); return; }
+    if (!tanggal || !jamMulai || !jamSelesai || topik.trim() === "") { showToast("Mohon lengkapi Tanggal, Jam, dan Topik!", "error"); return; }
+    if (jamMulai >= jamSelesai) { showToast("Jam Selesai harus lebih lambat dari Jam Mulai!", "error"); return; }
+    if (!akunTerpilih) { showToast("Silakan pilih akun Google Meet!", "error"); return; }
 
     document.querySelectorAll('#tab-buat .control-card')[0].style.display = 'none';
     document.getElementById('panel-loading').style.display = 'block';
 
-    fetch('http://127.0.0.1:5000/api/buat-meeting', {
+    fetch(FLASK_URL + '/api/buat-meeting', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -210,13 +214,13 @@ function buatMeeting() {
                 barisLinkAbsen.style.display = 'none';
             }
         } else {
-            alert("Gagal dari server: " + (data.error || data.message));
+            showToast("Gagal dari server: " + (data.error || data.message));
             resetForm();
         }
     })
     .catch(error => {
         document.getElementById('panel-loading').style.display = 'none';
-        alert("Error Sistem: " + error.message);
+        showToast("Error Sistem: " + error.message);
         resetForm();
     });
 }
@@ -253,7 +257,7 @@ function formatTanggalIndo(tglString) {
 
 function copyHasilMeeting() {
     const teks = document.getElementById('teks-hasil-meeting').innerText;
-    navigator.clipboard.writeText(teks).then(() => alert("✅ Teks berhasil di-copy!")).catch(() => alert("Gagal men-copy teks."));
+    navigator.clipboard.writeText(teks).then(() => showToast("✅ Teks berhasil di-copy!")).catch(() => showToast("Gagal men-copy teks."));
 }
 
 let semuaDataMeeting = []; 
@@ -264,7 +268,7 @@ function muatSemuaRiwayat() {
     container.innerHTML = '<p style="text-align:center; color:#666;">🔄 Memuat daftar meeting...</p>';
     btn.disabled = true; btn.innerText = 'Memuat...';
 
-    fetch('http://127.0.0.1:5000/api/riwayat-meeting', {
+    fetch(FLASK_URL + '/api/riwayat-meeting', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: userAktif.email, nama: userAktif.nama })
     })
@@ -309,24 +313,27 @@ function cariRekamanVideo(meetingCode, topik) {
     panel.style.display = 'block';
     box.innerHTML = '<p>🔄 Mencari file video di Google Drive...</p>';
 
-    fetch('http://127.0.0.1:5000/api/cari-rekaman', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ meeting_code: meetingCode })
-    })
+    // Kita kirim TOPIK sebagai kata kunci pencarian
+    let kataPertama = topik.split(" ")[0]; // Mengambil kata "Evaluation" saja
+        fetch(FLASK_URL + '/api/cari-rekaman', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ topik: kataPertama })
+        })
     .then(res => res.json())
     .then(data => {
         if (data.success && data.found) {
-            let html = `<p style="margin-bottom: 15px;"><strong>Topik:</strong> ${topik}</p>`;
+            let html = `<p style="margin-bottom: 15px;"><strong>Rekaman untuk:</strong> ${topik}</p>`;
             data.videos.forEach(v => {
                 html += `
                     <div style="background: #F8F9FA; padding: 15px; border-radius: 8px; border-left: 4px solid var(--hijau-tosca); display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                         <div><p style="margin: 0;"><strong>${v.file_name}</strong></p><p style="margin: 0; font-size: 0.85rem; color: #666;">Ukuran: ${v.size_mb} MB</p></div>
-                        <a href="${v.link}" target="_blank" class="btn-primary" style="padding: 8px 15px; font-size: 0.9rem; text-decoration: none;">▶️ Buka</a>
+                        <a href="${v.link}" target="_blank" class="btn-primary" style="padding: 8px 20px; font-size: 0.9rem; text-decoration: none; width: auto; white-space: nowrap;">▶️ Buka</a>
                     </div>`;
             });
             box.innerHTML = html;
         } else {
-            box.innerHTML = `<p><strong>Topik:</strong> ${topik}</p><p style="color:#DC2626; padding: 10px; background: #FEE2E2; border-radius: 5px;">❌ ${data.message || 'Rekaman video belum tersedia.'}</p>`;
+            box.innerHTML = `<p><strong>Topik:</strong> ${topik}</p><p style="color:#DC2626; padding: 10px; background: #FEE2E2; border-radius: 5px;">❌ Rekaman belum tersedia atau nama file tidak mengandung kata "${topik}".</p>`;
         }
     })
     .catch(err => { box.innerHTML = '<p style="color:red;">Terjadi kesalahan jaringan.</p>'; });
