@@ -108,7 +108,7 @@
       <!-- 3. Menu Lab Keperawatan -->
       <div id="cardLabKeperawatan" style="display: none;">
         <!-- Tampilan Mahasiswa/Dosen (Utuh seperti kotak Kelas) -->
-        <a href="labkeperawatan/labKep.html" id="linkMasukLab" style="text-decoration: none; display: block; height: 100%;">
+        <a href="labKeperawatan/labKep.html" id="linkMasukLab" style="text-decoration: none; display: block; height: 100%;">
           <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
             <div style="font-size: 3rem; margin-bottom: 10px;">🧑‍⚕️</div>
             <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Lab Keperawatan</h3>
@@ -138,7 +138,7 @@
         const role = (session.user.role || "").toLowerCase();
         const prodi = (session.user.prodi || "").toLowerCase();
         
-        const cardLab = document.getElementById("cardLabKeperawatan");
+        const cardLab = document.getElementById("cardlabKeperawatan");
         const linkMasukLab = document.getElementById("linkMasukLab");
         const linkAdminLab = document.getElementById("linkAdminLab");
 
