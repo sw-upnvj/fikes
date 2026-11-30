@@ -61,7 +61,7 @@ window.fetch = async function (...args) {
             
             const isSubfolder = window.location.pathname.includes("/kelas/") || 
                                 window.location.pathname.includes("/meet/") || 
-                                window.location.pathname.includes("/labkeperawatan/");
+                                window.location.pathname.includes("/labKeperawatan/");
             window.location.href = isSubfolder ? "../index.html" : "index.html";
           }
           
@@ -81,7 +81,7 @@ function checkAuth() {
   const session = getSession();
   const isSubfolder = window.location.pathname.includes("/kelas/") || 
                     window.location.pathname.includes("/meet/") || 
-                    window.location.pathname.includes("/labkeperawatan/");
+                    window.location.pathname.includes("/labKeperawatan/");
   const loginPath = isSubfolder ? "../index.html" : "index.html";
 
   if (!session || !session.user) {
