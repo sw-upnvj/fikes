@@ -26,6 +26,7 @@ function switchTab(tabId, btn) {
   document.getElementById(tabId).style.display = 'block';
   btn.classList.add('active');
   if (tabId === 'tabProses') loadSemua();
+  if (tabId === 'tabBarang') loadStokBarang();  // <-- BARU
 }
 
 async function loadSemua() {
@@ -242,4 +243,242 @@ async function eksekusiAksi(action, idTrx) {
     } else { showToast("Gagal: " + result.message, "error"); }
   } catch (err) { showToast("Gagal terhubung ke server.", "error"); } 
   finally { btn.innerText = originalText; btn.disabled = false; }
+}
+
+// ==========================================
+// TAB KETERSEDIAAN BARANG (ADMIN)
+// ==========================================
+let stokBHP = [];
+let stokINV = [];
+let stokTabAktif = 'BHP';
+let stokEditAktif = null;     // {kode, jenis, nama, stokLama, dipinjam?}
+let stokTipeAktif = 'tambah';
+const stokItemMap = {};       // penyimpan objek (hindari JSON.stringify di onclick)
+
+async function loadStokBarang() {
+  const container = document.getElementById("listStok");
+  if (container) container.innerHTML = "<p style='text-align:center; color:#999;'>Memuat data...</p>";
+  try {
+    const res = await fetch(`${LAB_API_URL}?action=getStokBarang&id_token=${getToken()}`);
+    const result = await res.json();
+    if (!result.success) throw new Error(result.message);
+
+    stokBHP = result.data.bhp || [];
+    stokINV = result.data.inventaris || [];
+
+    Object.keys(stokItemMap).forEach(k => delete stokItemMap[k]);
+    stokBHP.forEach(b => { stokItemMap[`BHP_${b.kode}`] = b; });
+    stokINV.forEach(b => { stokItemMap[`INV_${b.kode}`] = b; });
+
+    renderStokSummary();
+    renderStokList();
+  } catch (err) {
+    if (container) container.innerHTML = `<p style="color:red; text-align:center;">Gagal: ${err.message}</p>`;
+  }
+}
+
+function renderStokSummary() {
+  const el = document.getElementById("stokSummary");
+  if (!el) return;
+  const totalBHP  = stokBHP.length;
+  const habisBHP  = stokBHP.filter(b => b.stok === 0).length;
+  const rendahBHP = stokBHP.filter(b => b.stok > 0 && b.stok <= 5).length;
+  const totalINV  = stokINV.length;
+  const dipinjamINV = stokINV.reduce((s, b) => s + (b.stokDipinjam || 0), 0);
+
+  const card = (label, val, color) => `
+    <div class="control-card" style="padding:14px; text-align:center; border-left:4px solid ${color};">
+      <p style="font-size:.72rem; color:var(--abu-teks); font-weight:600; text-transform:uppercase;">${label}</p>
+      <p style="font-size:1.7rem; font-weight:bold; color:${color};">${val}</p>
+    </div>`;
+
+  el.innerHTML =
+    card("Total BHP", totalBHP, "var(--hijau-tosca)") +
+    card("BHP Habis", habisBHP, "#C62828") +
+    card("BHP Rendah", rendahBHP, "#E65100") +
+    card("Total Inventaris", totalINV, "#1565C0") +
+    card("INV Dipinjam", dipinjamINV, "#6A1B9A");
+}
+
+function switchStokTab(tab) {
+  stokTabAktif = tab;
+  document.getElementById("btnTabBHP").classList.toggle("active", tab === 'BHP');
+  document.getElementById("btnTabINV").classList.toggle("active", tab === 'INV');
+  renderStokList();
+}
+
+function renderStokList() {
+  const container = document.getElementById("listStok");
+  if (!container) return;
+  const keyword = (document.getElementById("searchStok")?.value || "").toLowerCase().trim();
+  const items = stokTabAktif === 'BHP' ? stokBHP : stokINV;
+
+  let filtered = items;
+  if (keyword) {
+    filtered = items.filter(b =>
+      (b.nama || "").toLowerCase().includes(keyword) ||
+      (b.kode || "").toLowerCase().includes(keyword)
+    );
+  }
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<p style="text-align:center; color:#999; padding:20px;">${keyword ? "Tidak ada barang cocok." : "Belum ada data barang."}</p>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(b => {
+    const key = `${stokTabAktif}_${b.kode}`;
+    if (stokTabAktif === 'BHP') {
+      const cls   = b.stok === 0 ? "stok-habis" : (b.stok <= 5 ? "stok-rendah" : "stok-aman");
+      const label = b.stok === 0 ? "HABIS" : (b.stok <= 5 ? "RENDAH" : "AMAN");
+      return `
+        <div class="stok-item">
+          <div class="stok-item-info">
+            <h4>${b.nama} <span class="stok-badge ${cls}">${label}</span></h4>
+            <p><strong>Kode:</strong> ${b.kode} | <strong>Stok:</strong> ${b.stok} ${b.satuan || ""}</p>
+          </div>
+          <button class="btn-stok-aksi" onclick="bukaModalStok('${key}')">✏️ Update</button>
+        </div>`;
+    } else {
+      const cls = b.stokTersedia === 0 ? "stok-habis" : (b.stokTersedia <= 2 ? "stok-rendah" : "stok-aman");
+      return `
+        <div class="stok-item">
+          <div class="stok-item-info">
+            <h4>${b.nama} <span class="stok-badge ${cls}">${b.lab}</span></h4>
+            <p><strong>Kode:</strong> ${b.kode} | <strong>Tersedia:</strong> ${b.stokTersedia} | <strong>Dipinjam:</strong> ${b.stokDipinjam} | <strong>Total:</strong> ${b.stokTotal}</p>
+          </div>
+          <button class="btn-stok-aksi" onclick="bukaModalStok('${key}')">✏️ Update</button>
+        </div>`;
+    }
+  }).join("");
+}
+
+function bukaModalStok(key) {
+  const item = stokItemMap[key];
+  if (!item) { showToast("Data barang tidak ditemukan.", "error"); return; }
+
+  const jenis = key.split("_")[0];
+  stokEditAktif = {
+    kode: item.kode, nama: item.nama, jenis,
+    stokLama: jenis === 'BHP' ? item.stok : item.stokTotal,
+    dipinjam: jenis === 'INV' ? item.stokDipinjam : 0
+  };
+
+  document.getElementById("modalStokTitle").innerText    = `Update Stok — ${item.nama}`;
+  document.getElementById("modalStokSubtitle").innerText = `Kode: ${item.kode}`;
+
+  document.getElementById("modalStokInfo").innerHTML = jenis === 'BHP'
+    ? `<p><strong>Jenis:</strong> BHP</p>
+       <p><strong>Stok Saat Ini:</strong> <span style="font-size:1.3rem; font-weight:bold; color:var(--hijau-gelap);">${item.stok} ${item.satuan || ""}</span></p>`
+    : `<p><strong>Jenis:</strong> Inventaris (${item.lab})</p>
+       <p><strong>Total:</strong> ${item.stokTotal} | <strong>Dipinjam:</strong> ${item.stokDipinjam} | <strong>Tersedia:</strong> <span style="font-weight:bold; color:var(--hijau-gelap);">${item.stokTersedia}</span></p>`;
+
+  setTipeAksi('tambah');
+  document.getElementById("inputNilaiStok").value = "";
+  document.getElementById("inputKetStok").value = "";
+  document.getElementById("stokPreview").innerHTML = "Masukkan nilai untuk melihat preview.";
+  document.getElementById("modalStok").style.display = "flex";
+
+  setTimeout(() => document.getElementById("inputNilaiStok").focus(), 100);
+}
+
+function setTipeAksi(tipe) {
+  stokTipeAktif = tipe;
+  ['tambah', 'kurangi', 'set'].forEach(k => {
+    const id = "tipe" + k.charAt(0).toUpperCase() + k.slice(1);
+    document.getElementById(id).classList.toggle("active", k === tipe);
+  });
+  const label = document.getElementById("labelNilai");
+  const input = document.getElementById("inputNilaiStok");
+  if (tipe === 'set') {
+    label.innerText = "Stok Baru (Total) *";
+    input.placeholder = "Masukkan nilai stok baru";
+  } else if (tipe === 'kurangi') {
+    label.innerText = "Jumlah yang Dikurangi *";
+    input.placeholder = "Contoh: 5";
+  } else {
+    label.innerText = "Jumlah yang Ditambahkan *";
+    input.placeholder = "Contoh: 10";
+  }
+  updateStokPreview();
+}
+
+function updateStokPreview() {
+  if (!stokEditAktif) return;
+  const nilai = parseInt(document.getElementById("inputNilaiStok").value) || 0;
+  let stokBaru;
+  if (stokTipeAktif === 'tambah')       stokBaru = stokEditAktif.stokLama + nilai;
+  else if (stokTipeAktif === 'kurangi') stokBaru = stokEditAktif.stokLama - nilai;
+  else                                   stokBaru = nilai;
+  if (stokBaru < 0) stokBaru = 0;
+
+  const lama = stokEditAktif.stokLama;
+  const warna = stokBaru < lama ? "#C62828" : (stokBaru > lama ? "#2E7D32" : "#666");
+  const el = document.getElementById("stokPreview");
+
+  let extra = "";
+  if (stokEditAktif.jenis === 'INV') {
+    const tersediaBaru = Math.max(0, stokBaru - stokEditAktif.dipinjam);
+    extra = `<br><small style="color:#666;">Tersedia baru: <strong>${tersediaBaru}</strong> (dipinjam: ${stokEditAktif.dipinjam})</small>`;
+    if (stokBaru < stokEditAktif.dipinjam) {
+      extra += `<br><small style="color:#C62828; font-weight:bold;">⚠ Total &lt; dipinjam — tidak bisa disimpan.</small>`;
+    }
+  }
+
+  el.innerHTML = `<strong>Preview:</strong>
+    <span style="text-decoration:line-through; color:#999;">${lama}</span>
+    →
+    <span style="font-weight:bold; color:${warna}; font-size:1.15rem;">${stokBaru}</span>
+    ${extra}`;
+}
+
+async function submitUpdateStok() {
+  if (!stokEditAktif) return;
+  const nilai = parseInt(document.getElementById("inputNilaiStok").value);
+  const ket   = document.getElementById("inputKetStok").value.trim();
+
+  if (isNaN(nilai) || nilai < 0) { showToast("Masukkan nilai yang valid (≥ 0).", "error"); return; }
+  if (stokTipeAktif !== 'set' && nilai === 0) { showToast("Nilai harus lebih dari 0.", "error"); return; }
+  if (stokEditAktif.jenis === 'INV' && stokTipeAktif === 'kurangi') {
+    const baru = stokEditAktif.stokLama - nilai;
+    if (baru < stokEditAktif.dipinjam) { showToast(`Tidak boleh < yang dipinjam (${stokEditAktif.dipinjam}).`, "error"); return; }
+  }
+  if (stokEditAktif.jenis === 'INV' && stokTipeAktif === 'set' && nilai < stokEditAktif.dipinjam) {
+    showToast(`Stok baru tidak boleh < yang dipinjam (${stokEditAktif.dipinjam}).`, "error"); return;
+  }
+
+  if (stokTipeAktif !== 'tambah') {
+    const lanjut = confirm(`Yakin ${stokTipeAktif === 'kurangi' ? 'mengurangi' : 'mengubah'} stok ${stokEditAktif.nama} dari ${stokEditAktif.stokLama} menjadi ${stokTipeAktif === 'kurangi' ? stokEditAktif.stokLama - nilai : nilai}?`);
+    if (!lanjut) return;
+  }
+
+  const btn = document.getElementById("btnSimpanStok");
+  const original = btn.innerText;
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action",    "updateStokBarang");
+    fd.append("id_token",  getToken());
+    fd.append("kode",      stokEditAktif.kode);
+    fd.append("jenis",     stokEditAktif.jenis);
+    fd.append("tipeAksi",  stokTipeAktif);
+    fd.append("nilai",     nilai);
+    fd.append("keterangan", ket);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      document.getElementById("modalStok").style.display = "none";
+      loadStokBarang();
+    } else {
+      showToast("Gagal: " + result.message, "error");
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
+  } finally {
+    btn.disabled = false; btn.innerText = original;
+  }
 }
