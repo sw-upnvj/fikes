@@ -105,25 +105,14 @@
         </div>
       </a>
 
-      <!-- 3. Menu Lab Keperawatan -->
-      <div id="cardLabKeperawatan" style="display: none;">
-        <!-- Tampilan Mahasiswa/Dosen (Utuh seperti kotak Kelas) -->
-        <a href="labKeperawatan/labKep.html" id="linkMasukLab" style="text-decoration: none; display: block; height: 100%;">
+            <!-- 3. Menu Lab Keperawatan (Publik) -->
+      <div id="cardLabKeperawatan" style="display: block;">
+        <a href="#" id="linkLabKep" style="text-decoration: none; display: block; height: 100%;">
           <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
             <div style="font-size: 3rem; margin-bottom: 10px;">🧑‍⚕️</div>
             <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Lab Keperawatan</h3>
-            <p style="color: var(--abu-teks); font-size: 0.9rem;">Peminjaman alat & bahan praktikum keperawatan.</p>
-          </div>
-        </a>
-
-        <!-- Tampilan Admin (Utuh seperti kotak Kelas, langsung masuk Dashboard) -->
-        <a href="labKeperawatan/admin-labKep.html" id="linkAdminLab" style="text-decoration: none; display: none; height: 100%;">
-          <div class="control-card" style="text-align: center; transition: transform 0.2s; cursor: pointer; padding: 40px 20px; height: 100%;" onmouseover="this.style.transform='translateY(-5px)'" onmouseout="this.style.transform='translateY(0)'">
-            <div style="font-size: 3rem; margin-bottom: 10px;">🧑‍⚕️</div>
-            <h3 style="color: var(--hijau-gelap); font-size: 1.2rem; margin-bottom: 8px;">Lab Keperawatan</h3>
-            <p style="color: var(--abu-teks); font-size: 0.9rem;">Sistem kelola peminjaman alat & bahan (Admin).</p>
-            <p style="color: var(--hijau-gelap); font-size: 0.9rem;">!!Masih Dalam Tahap Pengembangan!!</p>
-            <p style="color: var(--hijau-gelap); font-size: 0.9rem;">(SW x Eko Paraslianto)</p>
+            <p style="color: var(--abu-teks); font-size: 0.9rem;" id="labKepDesc">Peminjaman alat & bahan praktikum keperawatan.</p>
+            <p id="labKepAdminNote" style="color: var(--hijau-gelap); font-size: 0.9rem; display: none;">!!Masih Dalam Tahap Pengembangan!!</p>
           </div>
         </a>
       </div>
@@ -132,32 +121,44 @@
   </main>
 
   <script>
-    document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", () => {
       const session = getSession();
-      if (session && session.user) {
-        const role = (session.user.role || "").toLowerCase();
-        const prodi = (session.user.prodi || "").toLowerCase();
-        
-        const cardLab = document.getElementById("cardLabKeperawatan");
-        const linkMasukLab = document.getElementById("linkMasukLab");
-        const linkAdminLab = document.getElementById("linkAdminLab");
+      const linkLabKep = document.getElementById("linkLabKep");
+      const labKepDesc = document.getElementById("labKepDesc");
+      const labKepAdminNote = document.getElementById("labKepAdminNote");
 
-        // 1. Jika Administrator / Admin / Laboran -> Tampilkan versi Admin
-        if (role === "administrator" || role === "admin" || role === "laboran") {
-          if (cardLab) cardLab.style.display = "block"; 
-          if (linkAdminLab) linkAdminLab.style.display = "block"; 
-          if (linkMasukLab) linkMasukLab.style.display = "none"; 
-        }
+      // Jika tidak ada session (tamu / belum login)
+      if (!session || !session.user) {
+        linkLabKep.href = "javascript:void(0)";
+        linkLabKep.onclick = (e) => { e.preventDefault(); alert("Silakan login terlebih dahulu untuk mengakses Lab Keperawatan."); };
+        return;
+      }
 
-        // 2. Jika Mahasiswa / Dosen Keperawatan -> Tampilkan versi User
-        const isProdiKeperawatan = ["s1 keperawatan", "profesi ners", "d3 keperawatan"].includes(prodi);
-        const isRoleUser = ["mahasiswa", "dosen"].includes(role);
-        
-        if (isRoleUser && isProdiKeperawatan) {
-          if (cardLab) cardLab.style.display = "block";
-          if (linkMasukLab) linkMasukLab.style.display = "block"; 
-          if (linkAdminLab) linkAdminLab.style.display = "none"; 
-        }
+      const role = (session.user.role || "").toLowerCase();
+      const prodi = (session.user.prodi || "").toLowerCase();
+      
+      const isAdmin = ["administrator", "admin", "laboran"].includes(role);
+      const isProdiKeperawatan = ["s1 keperawatan", "profesi ners", "d3 keperawatan"].includes(prodi);
+      const isRoleUser = ["mahasiswa", "dosen"].includes(role);
+
+      // 1. Jika Administrator / Admin / Laboran -> Arahkan ke Dashboard Admin
+      if (isAdmin) {
+        linkLabKep.href = "labKeperawatan/admin-labKep.html";
+        labKepDesc.innerText = "Sistem kelola peminjaman alat & bahan (Admin).";
+        labKepAdminNote.style.display = "block";
+      } 
+      // 2. Jika Mahasiswa / Dosen Keperawatan -> Arahkan ke Halaman Peminjaman
+      else if (isRoleUser && isProdiKeperawatan) {
+        linkLabKep.href = "labKeperawatan/labKep.html";
+        labKepDesc.innerText = "Peminjaman alat & bahan praktikum keperawatan.";
+      } 
+      // 3. User Login tapi BUKAN Admin dan BUKAN dari Prodi Keperawatan (Misal: Gizi, Fisioterapi)
+      else {
+        linkLabKep.href = "javascript:void(0)";
+        linkLabKep.onclick = (e) => { 
+          e.preventDefault(); 
+          alert("Akses ditolak. Lab Keperawatan hanya dapat diakses oleh Administrator, Admin, dan Mahasiswa/Dosen Keperawatan."); 
+        };
       }
     });
   </script>

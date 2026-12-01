@@ -56,6 +56,27 @@
     .btn-stok-aksi { padding:8px 16px; border-radius: var(--radius-pill); border:none; background: var(--hijau-gelap); color:white; cursor:pointer; font-weight:600; font-size:.82rem; white-space:nowrap; }
     .btn-stok-aksi:hover { background: var(--hijau-tosca); }
     #stokPreview { padding:12px; background: var(--krem); border-radius:8px; text-align:center; font-size:.9rem; margin-top:8px; }
+
+        /* CSS UNTUK CETAK LANDSCAPE (PEMETAAN) */
+    @media print {
+      @page { size: landscape; margin: 10mm; }
+      body * { visibility: hidden; }
+      #areaPemetaan, #areaPemetaan * { visibility: visible; }
+      #areaPemetaan { position: absolute; left: 0; top: 0; width: 100%; }
+      .no-print { display: none !important; }
+      
+      /* Style Tabel Pemetaan */
+      .matrix-table { width: 100%; border-collapse: collapse; font-size: 10px; color: #000; table-layout: fixed; }
+      .matrix-table th, .matrix-table td { border: 1px solid #000; padding: 4px; vertical-align: top; word-wrap: break-word; }
+      .matrix-table th { background: #f0f0f0 !important; text-align: center; font-weight: bold; -webkit-print-color-adjust: exact; }
+      .matrix-title { text-align: center; margin-bottom: 10px; font-size: 14px; font-weight: bold; color: #000; }
+      .matrix-day-title { background: #e0e0e0 !important; font-weight: bold; text-align: left; padding: 6px; -webkit-print-color-adjust: exact; }
+    }
+    /* Style Layar Biasa */
+    .matrix-table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.8rem; color: #000; }
+    .matrix-table th, .matrix-table td { border: 1px solid #999; padding: 8px; vertical-align: top; }
+    .matrix-table th { background: #f0f0f0; text-align: center; font-weight: bold; }
+    .matrix-day-title { background: var(--hijau-gelap); color: white; font-weight: bold; text-align: left; padding: 8px; }
   </style>
 </head>
 <body>
@@ -163,11 +184,18 @@
         </div>
         </div>
 
-      <!-- TAB 3: LAPORAN (Placeholder) -->
             <!-- TAB 3: LAPORAN -->
       <div id="tabLaporan" class="tab-content" style="display: none;">
+        
+        <!-- KONTROL FILTER -->
         <div class="control-card no-print">
           <h2 class="section-title" style="margin-bottom: 16px;">Cetak Laporan Praktikum</h2>
+          
+          <div class="no-print" style="display: flex; gap: 10px; margin-bottom: 16px;">
+            <button onclick="switchLaporanMode('tabel')" id="btnModeTabel" class="btn-quick active" style="flex: 1;">📄 Tabel Laporan Biasa</button>
+            <button onclick="switchLaporanMode('pemetaan')" id="btnModePemetaan" class="btn-quick" style="flex: 1;">🗓️ Pemetaan Lab (Landscape)</button>
+          </div>
+
           <div class="form-row">
             <div class="form-group half">
               <label>Dari Tanggal</label>
@@ -182,7 +210,7 @@
           <button onclick="window.print()" id="btnCetak" class="btn-primary" style="margin-top: 10px; display: none; background: var(--emas);">🖨️ Cetak / Simpan PDF</button>
         </div>
 
-        <!-- AREA HASIL CETAK (Hanya ini yang akan muncul saat diprint) -->
+        <!-- AREA HASIL CETAK: TABEL BIASA -->
         <div id="areaCetakLaporan" class="control-card" style="display: none; background: white; color: black;">
           <div class="kop-surat">
             <h2>Laporan Kehadiran Praktik Laboratorium</h2>
@@ -223,6 +251,15 @@
             </div>
           </div>
         </div>
+
+        <!-- AREA HASIL CETAK: PEMETAAN LAB (SEKARANG DI LUAR areaCetakLaporan) -->
+        <div id="areaPemetaan" class="control-card" style="display: none; background: white;">
+          <div class="matrix-title" id="matrixTitle">PEMETAAN LABORATORIUM KEPERAWATAN</div>
+          <div id="matrixContainer" style="overflow-x: auto;">
+            <!-- Tabel akan di-generate oleh JS -->
+          </div>
+        </div>
+
       </div>
 
   <!-- MODAL AKSI / DETAIL -->
@@ -234,10 +271,6 @@
             <div class="form-group" id="grupCatatan">
         <label>Catatan (Opsional)</label>
         <input type="text" id="inputCatatan" placeholder="Contoh: Disetujui, atau barang sedang dipinjam...">
-      </div>
-              <div class="form-group" id="grupCatatan" style="display: none;">
-        <label>Catatan (Opsional)</label>
-        <input type="text" id="inputCatatan" placeholder="Contoh: Disetujui, atau stok habis...">
       </div>
 
       <div class="modal-actions" style="display: flex; gap: 10px; margin-top: 24px;">

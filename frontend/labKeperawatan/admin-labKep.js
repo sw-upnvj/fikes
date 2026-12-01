@@ -2,6 +2,8 @@ let currentUser = null;
 let allData = [];
 let aksiSaatIni = null;
 let statusBarangSementara = {};
+let laporanModeAktif = 'tabel';
+let dataLaporanCache = []; // Menyimpan data dari API
 
 window.addEventListener("DOMContentLoaded", () => {
   const session = getSession();
@@ -517,6 +519,7 @@ async function tampilkanLaporan() {
     if (!result.success) throw new Error(result.message);
 
     const data = result.data;
+    dataLaporanCache = data; // Simpan ke cache untuk pemetaan
     
     // Update Info Kop Surat
     const opsiBulan = { month: 'long', year: 'numeric' };
@@ -563,4 +566,116 @@ async function tampilkanLaporan() {
   } finally {
     btn.innerText = originalText; btn.disabled = false;
   }
+}
+
+// ==========================================
+// LOGIKA PEMETAAN LAB (MATRIX)
+// ==========================================
+function switchLaporanMode(mode) {
+  laporanModeAktif = mode;
+  document.getElementById("btnModeTabel").classList.toggle("active", mode === 'tabel');
+  document.getElementById("btnModePemetaan").classList.toggle("active", mode === 'pemetaan');
+  
+  if (mode === 'tabel') {
+    document.getElementById("areaCetakLaporan").style.display = "block";
+    document.getElementById("btnCetak").style.display = "block";
+    document.getElementById("areaPemetaan").style.display = "none";
+  } else {
+    document.getElementById("areaCetakLaporan").style.display = "none";
+    document.getElementById("btnCetak").style.display = "block";
+    document.getElementById("areaPemetaan").style.display = "block";
+    renderMatrixPemetaan(); // Panggil fungsi gambar
+  }
+}
+
+// Panggil ini di dalam fungsi tampilkanLaporan() saat sukses ambil data
+// Cari baris: "const data = result.data;"
+// Tambahkan di bawahnya: "dataLaporanCache = data;"
+
+function renderMatrixPemetaan() {
+  const startDateStr = document.getElementById("laporanStartDate").value;
+  const endDateStr = document.getElementById("laporanEndDate").value;
+  if (!startDateStr || !endDateStr) return;
+
+  // Daftar Lab (Disamakan dengan form user)
+  const listLab = [
+    "Lab Keperawatan Dasar", "Lab Keperawatan Gawat Darurat", "Lab Keperawatan Anak",
+    "Lab Keperawatan Maternitas", "Lab Keperawatan Jiwa", "Lab Keperawatan Komunitas"
+  ];
+
+  // Daftar Jam (08:00 - 18:00)
+  const listJam = [
+    "08.00-09.00", "09.00-10.00", "10.00-11.00", "11.00-12.00", "12.00-13.00", 
+    "13.00-14.00", "14.00-15.00", "15.00-16.00", "16.00-17.00", "17.00-18.00"
+  ];
+
+  // Generate semua tanggal dari Start s/d End
+  let currDate = new Date(startDateStr);
+  const endDate = new Date(endDateStr);
+  let datesToRender = [];
+
+  while (currDate <= endDate) {
+    const y = currDate.getFullYear();
+    const m = String(currDate.getMonth() + 1).padStart(2, '0');
+    const d = String(currDate.getDate()).padStart(2, '0');
+    datesToRender.push(`${y}-${m}-${d}`);
+    currDate.setDate(currDate.getDate() + 1);
+  }
+
+  const container = document.getElementById("matrixContainer");
+  let html = "";
+
+  datesToRender.forEach(tglStr => {
+    // Filter data untuk tanggal ini
+    const dataHariIni = dataLaporanCache.filter(t => t.tanggalKegiatan === tglStr);
+    
+    // Format Judul Hari
+    const dateObj = new Date(tglStr);
+    const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+    html += `<table class="matrix-table">`;
+    html += `<thead>`;
+    html += `<tr><th colspan="${listLab.length + 1}" class="matrix-day-title">HARI/TANGGAL: ${hari}</th></tr>`;
+    html += `<tr><th width="8%">Jam</th>`;
+    listLab.forEach(lab => { html += `<th>${lab.replace("Lab Keperawatan ", "")}</th>`; });
+    html += `</tr></thead><tbody>`;
+
+    listJam.forEach(slotJam => {
+      html += `<tr>`;
+      html += `<td style="text-align:center; font-weight:bold;">${slotJam}</td>`;
+      
+      listLab.forEach(lab => {
+        // Cari jadwal yang bentrok di jam & lab ini
+        const jadwalBentrok = dataHariIni.filter(t => {
+          if (t.lab !== lab) return false;
+          // Cek irisan jam (oversimplified: anggap string "08:00" formatnya)
+          // Kita cek apakah t.jamMulai masuk ke dalam slot ini
+          const startHour = parseInt(t.jamMulai.substring(0, 2));
+          const slotStartHour = parseInt(slotJam.substring(0, 2));
+          return startHour === slotStartHour;
+        });
+
+        html += `<td>`;
+        if (jadwalBentrok.length > 0) {
+          jadwalBentrok.forEach(j => {
+            html += `
+              <div style="margin-bottom: 4px; border-bottom: 1px dashed #ccc; padding-bottom: 2px;">
+                <strong>${j.jamMulai}-${j.jamSelesai}</strong><br>
+                ${j.prodi} Smtr ${j.semester}<br>
+                <span style="font-style:italic;">${j.matakuliah}</span><br>
+                PJ: ${j.namaPJ}<br>
+                Dosen: ${j.namaDosen}
+              </div>
+            `;
+          });
+        }
+        html += `</td>`;
+      });
+      html += `</tr>`;
+    });
+
+    html += `</tbody></table><br>`;
+  });
+
+  container.innerHTML = html || "<p style='text-align:center;'>Tidak ada jadwal pada rentang tanggal ini.</p>";
 }
