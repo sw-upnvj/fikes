@@ -18,6 +18,27 @@
     .status-Selesai { background: #E0F2F1; color: #00695C; }
     .status-Ditolak { background: #FFEBEE; color: #C62828; }
 
+        /* CSS KHUSUS UNTUK CETAK / PDF */
+    @media print {
+      body * { visibility: hidden; }
+      #areaCetakLaporan, #areaCetakLaporan * { visibility: visible; }
+      #areaCetakLaporan { position: absolute; left: 0; top: 0; width: 100%; }
+      .no-print { display: none !important; }
+      .kop-surat h2 { font-size: 18px; margin-bottom: 4px; }
+      .kop-surat p { font-size: 14px; margin: 2px 0; }
+      .tabel-laporan { font-size: 12px !important; width: 100%; border-collapse: collapse; }
+      .tabel-laporan th, .tabel-laporan td { border: 1px solid #000 !important; padding: 6px !important; color: #000 !important; }
+      .tanda-tangan { display: flex; justify-content: space-between; margin-top: 50px; text-align: center; font-size: 14px; }
+    }
+    /* Style layar biasa */
+    .kop-surat { text-align: center; margin-bottom: 20px; border-bottom: 3px double #000; padding-bottom: 10px; color: #000; }
+    .kop-surat h2 { font-size: 1.2rem; margin-bottom: 4px; text-transform: uppercase; }
+    .kop-surat p { font-size: 0.9rem; margin: 2px 0; }
+    .tabel-laporan { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; color: #000; }
+    .tabel-laporan th, .tabel-laporan td { border: 1px solid #999; padding: 8px; text-align: left; vertical-align: top; }
+    .tabel-laporan th { background: #f0f0f0; font-weight: bold; text-align: center; }
+    .tanda-tangan { display: flex; justify-content: space-between; margin-top: 40px; text-align: center; color: #000; }
+
     .stok-tab-btn { flex:1; padding:12px; border-radius: var(--radius-pill); border:2px solid var(--abu-kotak); background:white; cursor:pointer; font-weight:600; color: var(--abu-teks); transition: all .2s; }
     .stok-tab-btn.active { background: var(--hijau-gelap); color:white; border-color: var(--hijau-gelap); }
     .stok-tipe-btn { padding: 12px 8px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; font-weight: bold; transition: all .15s; }
@@ -143,14 +164,66 @@
         </div>
 
       <!-- TAB 3: LAPORAN (Placeholder) -->
+            <!-- TAB 3: LAPORAN -->
       <div id="tabLaporan" class="tab-content" style="display: none;">
-        <div class="control-card">
-          <h2 class="section-title">Laporan Praktikum</h2>
-          <p style="color: #666; margin-top: 10px;">Fitur rekapitulasi data akan segera dibuat di sini.</p>
+        <div class="control-card no-print">
+          <h2 class="section-title" style="margin-bottom: 16px;">Cetak Laporan Praktikum</h2>
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Dari Tanggal</label>
+              <input type="date" id="laporanStartDate">
+            </div>
+            <div class="form-group half">
+              <label>Sampai Tanggal</label>
+              <input type="date" id="laporanEndDate">
+            </div>
+          </div>
+          <button onclick="tampilkanLaporan()" class="btn-submit" style="margin-top: 10px;">🔍 Tampilkan Laporan</button>
+          <button onclick="window.print()" id="btnCetak" class="btn-primary" style="margin-top: 10px; display: none; background: var(--emas);">🖨️ Cetak / Simpan PDF</button>
+        </div>
+
+        <!-- AREA HASIL CETAK (Hanya ini yang akan muncul saat diprint) -->
+        <div id="areaCetakLaporan" class="control-card" style="display: none; background: white; color: black;">
+          <div class="kop-surat">
+            <h2>Laporan Kehadiran Praktik Laboratorium</h2>
+            <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
+            <p>Semester Ganjil/Genap TA <span id="laporanTA">2024/2025</span></p>
+            <p style="margin-top: 15px; font-weight: bold; text-align: left;">
+              Bulan: <span id="laporanBulan">-</span>
+            </p>
+          </div>
+
+          <table class="tabel-laporan">
+            <thead>
+              <tr>
+                <th width="5%">No</th>
+                <th width="20%">Hari/Tanggal/Jam</th>
+                <th width="15%">Program Studi</th>
+                <th width="15%">Nama Dosen</th>
+                <th width="15%">Mata Kuliah</th>
+                <th width="20%">Prosedur</th>
+                <th width="10%">Ruangan</th>
+              </tr>
+            </thead>
+            <tbody id="bodyLaporan">
+              <!-- Data akan diisi JS -->
+            </tbody>
+          </table>
+
+          <div class="tanda-tangan">
+            <div>
+              <p>Kepala Laboratorium</p>
+              <br><br><br>
+              <p style="text-decoration: underline; font-weight: bold;">( Ns. Indah Permatasari, M.Kep )</p>
+            </div>
+            <div>
+              <p>Laboran Keperawatan</p>
+              <br><br><br>
+              <p style="text-decoration: underline; font-weight: bold;">( Ns. Guntur Afrianto. S.Kep )</p>
+            </div>
+          </div>
         </div>
       </div>
-    </main>
-  </div>
 
   <!-- MODAL AKSI / DETAIL -->
   <div id="modalAksi" class="modal-overlay">

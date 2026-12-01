@@ -26,7 +26,8 @@ function switchTab(tabId, btn) {
   document.getElementById(tabId).style.display = 'block';
   btn.classList.add('active');
   if (tabId === 'tabProses') loadSemua();
-  if (tabId === 'tabBarang') loadStokBarang();  // <-- BARU
+  if (tabId === 'tabBarang') loadStokBarang();
+  if (tabId === 'tabLaporan') inisialisasiLaporan();  // <-- BARU
 }
 
 async function loadSemua() {
@@ -481,5 +482,85 @@ async function submitUpdateStok() {
     showToast("Gagal terhubung ke server.", "error");
   } finally {
     btn.disabled = false; btn.innerText = original;
+  }
+}
+
+// ==========================================
+// FITUR LAPORAN
+// ==========================================
+function inisialisasiLaporan() {
+  const today = new Date();
+  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+  
+  // Set default tanggal (awal bulan ini s/d hari ini)
+  document.getElementById("laporanStartDate").value = firstDay.toISOString().split('T')[0];
+  document.getElementById("laporanEndDate").value = today.toISOString().split('T')[0];
+}
+
+async function tampilkanLaporan() {
+  const startDate = document.getElementById("laporanStartDate").value;
+  const endDate = document.getElementById("laporanEndDate").value;
+  
+  if (!startDate || !endDate) {
+    showToast("Pilih tanggal mulai dan selesai.", "error");
+    return;
+  }
+
+  const btn = document.querySelector('#tabLaporan .btn-submit');
+  const originalText = btn.innerText;
+  btn.innerText = "Memuat..."; btn.disabled = true;
+
+  try {
+    const res = await fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+    const result = await res.json();
+    
+    if (!result.success) throw new Error(result.message);
+
+    const data = result.data;
+    
+    // Update Info Kop Surat
+    const opsiBulan = { month: 'long', year: 'numeric' };
+    const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+    document.getElementById("laporanBulan").innerText = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
+    document.getElementById("laporanTA").innerText = new Date(startDate).getFullYear() + "/" + (new Date(startDate).getFullYear() + 1);
+
+    // Render Tabel
+    const tbody = document.getElementById("bodyLaporan");
+    if (data.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Tidak ada jadwal praktikum pada rentang tanggal ini.</td></tr>`;
+    } else {
+      tbody.innerHTML = data.map((t, index) => {
+        // Format Tanggal & Jam
+        const dateObj = new Date(t.tanggalKegiatan);
+        const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long' });
+        const tgl = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+        const waktu = `${hari}, ${tgl} (${t.jamMulai} - ${t.jamSelesai})`;
+
+        // Karena kita belum punya field "Kelas" dan "Jumlah Mhs" di form, kita pakai Prodi & Semester
+        const prodiLengkap = `${t.prodi} Smtr ${t.semester}`;
+
+        return `
+          <tr>
+            <td style="text-align:center;">${index + 1}.</td>
+            <td>${waktu}</td>
+            <td>${prodiLengkap}</td>
+            <td>${t.namaDosen}</td>
+            <td>${t.matakuliah}</td>
+            <td>${t.prosedur}</td>
+            <td>${t.lab}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Tampilkan area cetak dan tombol print
+    document.getElementById("areaCetakLaporan").style.display = "block";
+    document.getElementById("btnCetak").style.display = "block";
+
+  } catch (err) {
+    showToast("Gagal memuat laporan: " + err.message, "error");
+  } finally {
+    btn.innerText = originalText; btn.disabled = false;
   }
 }
