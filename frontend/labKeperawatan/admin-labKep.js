@@ -460,6 +460,7 @@ async function submitUpdateStok() {
     const fd = new URLSearchParams();
     fd.append("action",    "updateStokBarang");
     fd.append("id_token",  getToken());
+    fd.append("userRole",  currentUser.role);
     fd.append("kode",      stokEditAktif.kode);
     fd.append("jenis",     stokEditAktif.jenis);
     fd.append("tipeAksi",  stokTipeAktif);
