@@ -17,7 +17,7 @@
 </head>
 <body style="background-color: var(--hijau-gelap);">
 
-  <div class="page-section" style="min-height: 100vh; display: flex; align-items: center; justify-content: center;">
+    <div class="page-section" style="min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;">
     <div class="login-box" style="background: var(--putih); padding: 40px 30px; border-radius: var(--radius-lg); width: 100%; max-width: 400px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); text-align: center;">
 
             <!-- Tambahkan ini di dalam index.html -->
@@ -58,27 +58,35 @@
         <p id="registerError" class="error-text" style="display:none;"></p>
       </div>
       
-      <h2 style="color: var(--hijau-gelap); font-size: 1.5rem; font-weight: 700; margin-bottom: 8px;">Sistem Terpadu FIKES</h2>
+            <h2 style="color: var(--hijau-gelap); font-size: 1.4rem; font-weight: 700; margin-bottom: 8px;">Sistem Terpadu FIKES<br>UPN "Veteran" Jakarta</h2>
       <p style="font-size: 0.9rem; color: var(--abu-teks); margin-bottom: 24px;">Peminjaman Ruangan & Google Meet</p>
       
       <p style="font-size: 0.85rem; color: var(--abu-teks); margin-bottom: 15px;">Gunakan akun Google <strong>@upnvj.ac.id</strong> atau <strong>@mahasiswa.upnvj.ac.id</strong>.</p>
 
-      <!-- Google Sign In Button -->
-      <div id="g_id_onload"
-           data-client_id="25545982602-uf1e2dgiki7d337l65oe2t559b2oat3b.apps.googleusercontent.com"
-           data-callback="handleCredentialResponse"
-           data-auto_prompt="false">
-      </div>
-      <div class="g_id_signin"
-           data-type="standard"
-           data-shape="rectangular"
-           data-theme="outline"
-           data-text="signin_with"
-           data-size="large"
-           data-logo_alignment="center">
+      <!-- Google Sign In Button (Di tengah) -->
+      <div style="display: flex; justify-content: center; width: 100%; margin-bottom: 15px;">
+        <div id="g_id_onload"
+             data-client_id="25545982602-uf1e2dgiki7d337l65oe2t559b2oat3b.apps.googleusercontent.com"
+             data-callback="handleCredentialResponse"
+             data-auto_prompt="false">
+        </div>
+        <div class="g_id_signin"
+             data-type="standard"
+             data-shape="rectangular"
+             data-theme="outline"
+             data-text="signin_with"
+             data-size="large"
+             data-logo_alignment="center">
+        </div>
       </div>
 
       <p id="loginError" class="error-text" style="display:none; margin-top: 15px;"></p>
+    </div> <!-- Penutup login-box -->
+
+    <!-- Copyright di bawah kotak putih -->
+    <p style="color: rgba(255,255,255,0.7); margin-top: 24px; font-size: 0.85rem; text-align: center; font-weight: 500;">
+      &copy; Sandi Wicaksono (0856 1300 145)
+    </p>
     </div>
   </div>
 
