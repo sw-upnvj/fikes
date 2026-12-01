@@ -33,14 +33,27 @@ function switchTab(tabId, btn) {
 }
 
 async function loadSemua() {
+  // Tampilkan skeleton 3 kotak
+  const container = document.getElementById("listProses");
+  if(container) container.innerHTML = `
+    <div class="skeleton" style="height: 80px;"></div>
+    <div class="skeleton" style="height: 80px;"></div>
+    <div class="skeleton" style="height: 80px;"></div>
+  `;
+
   try {
     const res = await fetch(`${LAB_API_URL}?action=getAllTransaksi&id_token=${getToken()}`);
     const result = await res.json();
     if (result.success) {
       allData = result.data;
       renderProses();
-    } else { throw new Error(result.message); }
-  } catch (err) { showToast("Gagal memuat data: " + err.message, "error"); }
+    } else { 
+      throw new Error(result.message); 
+    }
+  } catch (err) { 
+    if(container) container.innerHTML = `<p style="text-align:center; color:red;">Gagal memuat data: ${err.message}</p>`;
+    showToast("Gagal memuat data: " + err.message, "error"); 
+  }
 }
 
 function renderProses() {
@@ -376,6 +389,17 @@ function bukaModalStok(key) {
     : `<p><strong>Jenis:</strong> Inventaris (${item.lab})</p>
        <p><strong>Total:</strong> ${item.stokTotal} | <strong>Dipinjam:</strong> ${item.stokDipinjam} | <strong>Tersedia:</strong> <span style="font-weight:bold; color:var(--hijau-gelap);">${item.stokTersedia}</span></p>`;
 
+  // --- KODE INPUT LAB (MUNCUL HANYA JIKA INVENTARIS) ---
+  const grupLab = document.getElementById("grupLabBaru");
+  if (jenis === 'INV') {
+    grupLab.style.display = "block";
+    document.getElementById("inputLabBaru").value = item.lab || "";
+  } else {
+    grupLab.style.display = "none";
+    document.getElementById("inputLabBaru").value = "";
+  }
+  // -----------------------------------------------------
+
   setTipeAksi('tambah');
   document.getElementById("inputNilaiStok").value = "";
   document.getElementById("inputKetStok").value = "";
@@ -389,10 +413,13 @@ function setTipeAksi(tipe) {
   stokTipeAktif = tipe;
   ['tambah', 'kurangi', 'set'].forEach(k => {
     const id = "tipe" + k.charAt(0).toUpperCase() + k.slice(1);
-    document.getElementById(id).classList.toggle("active", k === tipe);
+    const btn = document.getElementById(id);
+    if (btn) btn.classList.toggle("active", k === tipe);
   });
   const label = document.getElementById("labelNilai");
   const input = document.getElementById("inputNilaiStok");
+  if (!label || !input) return;
+
   if (tipe === 'set') {
     label.innerText = "Stok Baru (Total) *";
     input.placeholder = "Masukkan nilai stok baru";
@@ -404,6 +431,63 @@ function setTipeAksi(tipe) {
     input.placeholder = "Contoh: 10";
   }
   updateStokPreview();
+}
+
+async function submitUpdateStok() {
+  if (!stokEditAktif) return;
+  const nilai = parseInt(document.getElementById("inputNilaiStok").value);
+  const ket   = document.getElementById("inputKetStok").value.trim();
+
+  if (isNaN(nilai) || nilai < 0) { showToast("Masukkan nilai yang valid (≥ 0).", "error"); return; }
+  if (stokTipeAktif !== 'set' && nilai === 0) { showToast("Nilai harus lebih dari 0.", "error"); return; }
+  if (stokEditAktif.jenis === 'INV' && stokTipeAktif === 'kurangi') {
+    const baru = stokEditAktif.stokLama - nilai;
+    if (baru < stokEditAktif.dipinjam) { showToast(`Tidak boleh < yang dipinjam (${stokEditAktif.dipinjam}).`, "error"); return; }
+  }
+  if (stokEditAktif.jenis === 'INV' && stokTipeAktif === 'set' && nilai < stokEditAktif.dipinjam) {
+    showToast(`Stok baru tidak boleh < yang dipinjam (${stokEditAktif.dipinjam}).`, "error"); return;
+  }
+
+  if (stokTipeAktif !== 'tambah') {
+    const lanjut = confirm(`Yakin ${stokTipeAktif === 'kurangi' ? 'mengurangi' : 'mengubah'} stok ${stokEditAktif.nama} dari ${stokEditAktif.stokLama} menjadi ${stokTipeAktif === 'kurangi' ? stokEditAktif.stokLama - nilai : nilai}?`);
+    if (!lanjut) return;
+  }
+
+  const btn = document.getElementById("btnSimpanStok");
+  const original = btn.innerText;
+  btn.disabled = true; btn.innerText = "Menyimpan...";
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action",    "updateStokBarang");
+    fd.append("id_token",  getToken());
+    fd.append("userRole",  currentUser.role);
+    fd.append("kode",      stokEditAktif.kode);
+    fd.append("jenis",     stokEditAktif.jenis);
+    fd.append("tipeAksi",  stokTipeAktif);
+    fd.append("nilai",     nilai);
+    fd.append("keterangan", ket);
+    
+    // TAMBAHAN UNTUK NAMA LAB
+    if (stokEditAktif.jenis === 'INV') {
+      fd.append("labBaru", document.getElementById("inputLabBaru").value.trim());
+    }
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      document.getElementById("modalStok").style.display = "none";
+      loadStokBarang();
+    } else {
+      showToast("Gagal: " + result.message, "error");
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
+  } finally {
+    btn.disabled = false; btn.innerText = original;
+  }
 }
 
 function updateStokPreview() {
@@ -464,6 +548,9 @@ async function submitUpdateStok() {
     fd.append("action",    "updateStokBarang");
     fd.append("id_token",  getToken());
     fd.append("userRole",  currentUser.role);
+        if (stokEditAktif.jenis === 'INV') {
+      fd.append("labBaru", document.getElementById("inputLabBaru").value.trim());
+    }
     fd.append("kode",      stokEditAktif.kode);
     fd.append("jenis",     stokEditAktif.jenis);
     fd.append("tipeAksi",  stokTipeAktif);
@@ -488,13 +575,12 @@ async function submitUpdateStok() {
 }
 
 // ==========================================
-// FITUR LAPORAN
+// FITUR LAPORAN (TABEL & PEMETAAN)
 // ==========================================
 function inisialisasiLaporan() {
   const today = new Date();
   const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
   
-  // Set default tanggal (awal bulan ini s/d hari ini)
   document.getElementById("laporanStartDate").value = firstDay.toISOString().split('T')[0];
   document.getElementById("laporanEndDate").value = today.toISOString().split('T')[0];
 }
@@ -522,25 +608,21 @@ async function tampilkanLaporan() {
     dataLaporanCache = data; // Simpan ke cache untuk pemetaan
     
     // Update Info Kop Surat
-    const opsiBulan = { month: 'long', year: 'numeric' };
     const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     document.getElementById("laporanBulan").innerText = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
     document.getElementById("laporanTA").innerText = new Date(startDate).getFullYear() + "/" + (new Date(startDate).getFullYear() + 1);
 
-    // Render Tabel
+    // Render Tabel Biasa
     const tbody = document.getElementById("bodyLaporan");
     if (data.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Tidak ada jadwal praktikum pada rentang tanggal ini.</td></tr>`;
     } else {
       tbody.innerHTML = data.map((t, index) => {
-        // Format Tanggal & Jam
         const dateObj = new Date(t.tanggalKegiatan);
         const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long' });
         const tgl = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
         const waktu = `${hari}, ${tgl} (${t.jamMulai} - ${t.jamSelesai})`;
-
-        // Karena kita belum punya field "Kelas" dan "Jumlah Mhs" di form, kita pakai Prodi & Semester
         const prodiLengkap = `${t.prodi} Smtr ${t.semester}`;
 
         return `
@@ -557,7 +639,6 @@ async function tampilkanLaporan() {
       }).join("");
     }
 
-    // Tampilkan area cetak dan tombol print
     document.getElementById("areaCetakLaporan").style.display = "block";
     document.getElementById("btnCetak").style.display = "block";
 
@@ -568,9 +649,6 @@ async function tampilkanLaporan() {
   }
 }
 
-// ==========================================
-// LOGIKA PEMETAAN LAB (MATRIX)
-// ==========================================
 function switchLaporanMode(mode) {
   laporanModeAktif = mode;
   document.getElementById("btnModeTabel").classList.toggle("active", mode === 'tabel');
@@ -584,32 +662,25 @@ function switchLaporanMode(mode) {
     document.getElementById("areaCetakLaporan").style.display = "none";
     document.getElementById("btnCetak").style.display = "block";
     document.getElementById("areaPemetaan").style.display = "block";
-    renderMatrixPemetaan(); // Panggil fungsi gambar
+    renderMatrixPemetaan(); 
   }
 }
-
-// Panggil ini di dalam fungsi tampilkanLaporan() saat sukses ambil data
-// Cari baris: "const data = result.data;"
-// Tambahkan di bawahnya: "dataLaporanCache = data;"
 
 function renderMatrixPemetaan() {
   const startDateStr = document.getElementById("laporanStartDate").value;
   const endDateStr = document.getElementById("laporanEndDate").value;
   if (!startDateStr || !endDateStr) return;
 
-  // Daftar Lab (Disamakan dengan form user)
   const listLab = [
     "Lab Keperawatan Dasar", "Lab Keperawatan Gawat Darurat", "Lab Keperawatan Anak",
     "Lab Keperawatan Maternitas", "Lab Keperawatan Jiwa", "Lab Keperawatan Komunitas"
   ];
 
-  // Daftar Jam (08:00 - 18:00)
   const listJam = [
     "08.00-09.00", "09.00-10.00", "10.00-11.00", "11.00-12.00", "12.00-13.00", 
     "13.00-14.00", "14.00-15.00", "15.00-16.00", "16.00-17.00", "17.00-18.00"
   ];
 
-  // Generate semua tanggal dari Start s/d End
   let currDate = new Date(startDateStr);
   const endDate = new Date(endDateStr);
   let datesToRender = [];
@@ -626,10 +697,7 @@ function renderMatrixPemetaan() {
   let html = "";
 
   datesToRender.forEach(tglStr => {
-    // Filter data untuk tanggal ini
     const dataHariIni = dataLaporanCache.filter(t => t.tanggalKegiatan === tglStr);
-    
-    // Format Judul Hari
     const dateObj = new Date(tglStr);
     const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
@@ -645,11 +713,8 @@ function renderMatrixPemetaan() {
       html += `<td style="text-align:center; font-weight:bold;">${slotJam}</td>`;
       
       listLab.forEach(lab => {
-        // Cari jadwal yang bentrok di jam & lab ini
         const jadwalBentrok = dataHariIni.filter(t => {
           if (t.lab !== lab) return false;
-          // Cek irisan jam (oversimplified: anggap string "08:00" formatnya)
-          // Kita cek apakah t.jamMulai masuk ke dalam slot ini
           const startHour = parseInt(t.jamMulai.substring(0, 2));
           const slotStartHour = parseInt(slotJam.substring(0, 2));
           return startHour === slotStartHour;

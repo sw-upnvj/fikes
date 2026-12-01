@@ -8,6 +8,16 @@
   <script src="../shared/api.js"></script>
   <script src="../shared/auth.js"></script>
   <style>
+        /* Efek Loading Berkedip */
+    .skeleton {
+      background: #e0e0e0;
+      background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s infinite;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
     .badge-status { display: inline-block; padding: 4px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: bold; }
     .status-Menunggu_Approval { background: #FFF3E0; color: #E65100; }
     .status-Sebagian_Disetujui { background: #E3F2FD; color: #1565C0; }
@@ -117,49 +127,55 @@
         </div>
       </div>
 
-      <!-- MODAL UPDATE STOK -->
-<div id="modalStok" class="modal-overlay">
-  <div class="modal-content">
-    <h2 id="modalStokTitle" class="modal-title">Update Stok</h2>
-    <p id="modalStokSubtitle" class="modal-subtitle">-</p>
+            <!-- MODAL UPDATE STOK -->
+      <div id="modalStok" class="modal-overlay">
+        <div class="modal-content">
+          <h2 id="modalStokTitle" class="modal-title">Update Stok</h2>
+          <p id="modalStokSubtitle" class="modal-subtitle">-</p>
 
-    <div id="modalStokInfo" style="margin:16px 0; padding:16px; background:var(--krem); border-radius:8px; font-size:.9rem; line-height:1.7;"></div>
+          <div id="modalStokInfo" style="margin:16px 0; padding:16px; background:var(--krem); border-radius:8px; font-size:.9rem; line-height:1.7;"></div>
 
-    <div class="form-group">
-      <label>Tipe Aksi *</label>
-      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px;">
-        <button type="button" id="tipeTambah"  class="stok-tipe-btn active" onclick="setTipeAksi('tambah')"  style="background:#E8F5E9; color:#2E7D32;">➕ Tambah</button>
-        <button type="button" id="tipeKurangi" class="stok-tipe-btn"        onclick="setTipeAksi('kurangi')" style="background:#FFEBEE; color:#C62828;">➖ Kurangi</button>
-        <button type="button" id="tipeSet"     class="stok-tipe-btn"        onclick="setTipeAksi('set')"     style="background:#E3F2FD; color:#1565C0;">✏️ Set</button>
+          <!-- Input Nama Lab (Hanya muncul untuk Inventaris) -->
+          <div class="form-group" id="grupLabBaru" style="display: none;">
+            <label>Nama Lab (Ruangan)</label>
+            <input type="text" id="inputLabBaru" placeholder="Contoh: Lab KMB, Lab Gadar...">
+          </div>
+
+          <div class="form-group">
+            <label>Tipe Aksi *</label>
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px;">
+              <button type="button" id="tipeTambah"  class="stok-tipe-btn active" onclick="setTipeAksi('tambah')"  style="background:#E8F5E9; color:#2E7D32;">➕ Tambah</button>
+              <button type="button" id="tipeKurangi" class="stok-tipe-btn"        onclick="setTipeAksi('kurangi')" style="background:#FFEBEE; color:#C62828;">➖ Kurangi</button>
+              <button type="button" id="tipeSet"     class="stok-tipe-btn"        onclick="setTipeAksi('set')"     style="background:#E3F2FD; color:#1565C0;">✏️ Set</button>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label id="labelNilai">Jumlah *</label>
+            <input type="number" id="inputNilaiStok" min="0" placeholder="0" oninput="updateStokPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();submitUpdateStok();}">
+          </div>
+
+          <div id="stokPreview">Masukkan nilai untuk melihat preview.</div>
+
+          <div class="form-group" style="margin-top:16px;">
+            <label>Keterangan (Opsional)</label>
+            <input type="text" id="inputKetStok" list="listKetStok" placeholder="Contoh: Restock, Rusak, Hilang...">
+            <datalist id="listKetStok">
+              <option value="Restock dari gudang">
+              <option value="Rusak">
+              <option value="Hilang">
+              <option value="Kadaluarsa">
+              <option value="Koreksi data">
+              <option value="Penggunaan praktikum">
+            </datalist>
+          </div>
+
+          <div class="modal-actions" style="display:flex; gap:10px; margin-top:24px;">
+            <button onclick="document.getElementById('modalStok').style.display='none'" class="btn-cancel">Batal</button>
+            <button id="btnSimpanStok" onclick="submitUpdateStok()" class="btn-submit">💾 Simpan</button>
+          </div>
+        </div>
       </div>
-    </div>
-
-    <div class="form-group">
-      <label id="labelNilai">Jumlah *</label>
-      <input type="number" id="inputNilaiStok" min="0" placeholder="0" oninput="updateStokPreview()" onkeydown="if(event.key==='Enter'){event.preventDefault();submitUpdateStok();}">
-    </div>
-
-    <div id="stokPreview">Masukkan nilai untuk melihat preview.</div>
-
-    <div class="form-group" style="margin-top:16px;">
-      <label>Keterangan (Opsional)</label>
-      <input type="text" id="inputKetStok" list="listKetStok" placeholder="Contoh: Restock, Rusak, Hilang...">
-      <datalist id="listKetStok">
-        <option value="Restock dari gudang">
-        <option value="Rusak">
-        <option value="Hilang">
-        <option value="Kadaluarsa">
-        <option value="Koreksi data">
-        <option value="Penggunaan praktikum">
-      </datalist>
-    </div>
-
-    <div class="modal-actions" style="display:flex; gap:10px; margin-top:24px;">
-      <button onclick="document.getElementById('modalStok').style.display='none'" class="btn-cancel">Batal</button>
-      <button id="btnSimpanStok" onclick="submitUpdateStok()" class="btn-submit">💾 Simpan</button>
-    </div>
-  </div>
-</div>
 
       <!-- TAB 2: KETERSEDIAAN BARANG (Placeholder) -->
       <div id="tabBarang" class="tab-content" style="display: none;">
@@ -213,7 +229,7 @@
         <!-- AREA HASIL CETAK: TABEL BIASA -->
         <div id="areaCetakLaporan" class="control-card" style="display: none; background: white; color: black;">
           <div class="kop-surat">
-            <h2>Laporan Kehadiran Praktik Laboratorium</h2>
+            <h2>Laporan Praktik Laboratorium</h2>
             <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
             <p>Semester Ganjil/Genap TA <span id="laporanTA">2024/2025</span></p>
             <p style="margin-top: 15px; font-weight: bold; text-align: left;">

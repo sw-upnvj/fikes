@@ -62,14 +62,20 @@ function toggleProdiLainnya() {
 async function loadMasterBarang() {
   try {
     const token = getToken();
-    const resBHP = await fetch(`${LAB_API_URL}?action=getBHP&id_token=${token}`);
+    // Meminta data BHP dan Inventaris secara BERSAMAAN (Paralel)
+    const [resBHP, resINV] = await Promise.all([
+      fetch(`${LAB_API_URL}?action=getBHP&id_token=${token}`),
+      fetch(`${LAB_API_URL}?action=getInventaris&id_token=${token}`)
+    ]);
+    
     const dataBHP = await resBHP.json();
-    if (dataBHP.success) { masterBHP = dataBHP.data; renderBHP(); }
-
-    const resINV = await fetch(`${LAB_API_URL}?action=getInventaris&id_token=${token}`);
     const dataINV = await resINV.json();
+    
+    if (dataBHP.success) { masterBHP = dataBHP.data; renderBHP(); }
     if (dataINV.success) { masterINV = dataINV.data; renderINV(); }
-  } catch (err) { showToast("Gagal memuat data barang.", "error"); }
+  } catch (err) { 
+    showToast("Gagal memuat data barang.", "error"); 
+  }
 }
 
 function renderBHP() {
