@@ -104,7 +104,7 @@ function renderINV() {
 
   container.innerHTML = filtered.map(b => `
     <div class="barang-item">
-      <div class="barang-info"><h4>${b.nama} <small>(${b.lab})</small></h4><p>Tersedia: ${b.stokTersedia} unit | Kode: ${b.kode}</p></div>
+      <div class="barang-info"><h4>${b.nama} <small>(${b.lab})</small></h4><p>Tersedia: ${b.stokTersedia} ${b.satuan || 'pcs'} | Kode: ${b.kode}</p></div>
       <div><input type="number" min="0" max="${b.stokTersedia}" value="${cart[b.kode] || 0}" onchange="updateCart('${b.kode}', this.value, ${b.stokTersedia})" class="barang-qty" ${b.stokTersedia === 0 ? 'disabled' : ''}></div>
     </div>
   `).join("");
@@ -336,13 +336,9 @@ async function lihatDetail(idTrx) {
     let itemsHtml = detail.map(d => {
       let labelStatus = "";
       
-      // Label per barang
-            // Label per barang
-            // Label per barang
       if (d.catatan === "Ditolak") {
         labelStatus = `<span style="background:#FFEBEE; color:#C62828; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">❌ DITOLAK</span>`;
       } else if (d.kondisiKembali === "Dikembalikan") {
-        // INI YANG BARU: Jika barang sudah dikembalikan
         labelStatus = `<span style="background:#E0F2F1; color:#00695C; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">📦 SUDAH DIKEMBALIKAN</span>`;
       } else if (d.catatan === "Tambah (Pending)") {
         labelStatus = `<span style="background:#FFF3E0; color:#E65100; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">⏳ PENDING</span>`;
@@ -354,19 +350,41 @@ async function lihatDetail(idTrx) {
 
       const nama = masterBHP.find(x => x.kode === d.kode)?.nama || masterINV.find(x => x.kode === d.kode)?.nama || d.kode;
       
-      return `<li style="margin-bottom: 8px;">${nama} (${d.jenis}) — ${d.jumlah} unit ${labelStatus}</li>`;
+      return `<li style="margin-bottom: 8px;">${nama} (${d.jenis}) — ${d.jumlah} ${d.satuan || 'unit'} ${labelStatus}</li>`;
     }).join("");
+
+    console.log("Data dari server:", transaksi); 
 
     body.innerHTML = `
       <p><strong>Status:</strong> <span class="badge-status status-${transaksi.status}">${transaksi.status.replace(/_/g,' ')}</span></p>
       <p><strong>Lab:</strong> ${transaksi.lab}</p>
       <p><strong>Waktu:</strong> ${formatTanggal(transaksi.tanggalKegiatan)} (${formatJam(transaksi.jamMulai)} - ${formatJam(transaksi.jamSelesai)})</p>
+       ${transaksi.linkAbsensi ? `<p><strong>Link Absensi:</strong> <a href="${transaksi.linkAbsensi}" target="_blank" style="color:var(--hijau-tosca); text-decoration:underline; font-weight:bold;">📄 Buka Google Sheet Absensi</a></p>` : ''}
       <p><strong>Mata Kuliah:</strong> ${transaksi.matakuliah} (Semester ${transaksi.semester})</p>
       <p><strong>Dosen:</strong> ${transaksi.namaDosen}</p>
       <hr style="margin: 12px 0; border: 0; border-top: 1px dashed #ddd;">
       <p><strong>Barang yang Diajukan:</strong></p>
       <ul style="margin-left: 20px; font-size: 0.9rem;">${itemsHtml}</ul>
       ${transaksi.catatanAdmin ? `<p style="margin-top:10px; color: #c0392b;"><strong>Catatan Laboran:</strong> ${transaksi.catatanAdmin}</p>` : ''}
+      
+      <hr style="margin: 16px 0; border: 0; border-top: 1px dashed #ddd;">
+
+      <hr style="margin: 12px 0; border: 0; border-top: 1px dashed #ddd;">
+      <div style="background: var(--krem); padding: 12px; border-radius: 8px;">
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: bold; color: var(--hijau-gelap); margin: 0;">
+          <input type="checkbox" id="chkDosenHadir" ${transaksi.dosenHadir === 'Hadir' ? 'checked' : ''} style="width: 20px; height: 20px;" onchange="simpanKehadiranDosen('${idTrx}')">
+          <span>Dosen (${transaksi.namaDosen}) Hadir dalam Praktik?</span>
+        </label>
+        <div id="statusHadir" style="font-size: 0.75rem; color: #666; margin-top: 4px; margin-left: 30px;">
+          ${transaksi.dosenHadir ? 'Status: ' + transaksi.dosenHadir : 'Status: Belum diisi'}
+        </div>
+      </div>
+
+      <p><strong>Hubungi Laboran:</strong></p>
+      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;">
+        <a href="https://wa.me/6281270009645?text=Halo%20Laboran%20Eko,%20saya%20ingin%20bertanya%20mengenai%20tiket%20${idTrx}" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; background: #25D366; color: white; text-decoration: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600;">💬 Eko</a>
+        <a href="https://wa.me/6285710841106?text=Halo%20Laboran%20Guntur,%20saya%20ingin%20bertanya%20mengenai%20tiket%20${idTrx}" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; background: #25D366; color: white; text-decoration: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600;">💬 Guntur</a>
+      </div>
     `;
   } catch (err) { 
     body.innerHTML = `<p style="color:red;">Gagal: ${err.message}</p>`; 
@@ -397,7 +415,7 @@ function renderTambahBarang() {
     <div class="barang-item">
       <div class="barang-info">
         <h4>${b.nama} <span style="font-size:0.7rem; background:#eee; padding:2px 6px; border-radius:4px;">${b.jenis}</span></h4>
-        <p>Stok Tersedia: ${b.max} | Kode: ${b.kode}</p>
+        <p>Stok Tersedia: ${b.max} ${b.satuan || 'pcs'} | Kode: ${b.kode}</p>
       </div>
       <div>
         <input type="number" min="0" max="${b.max}" value="${tambahCart[b.kode] || 0}" 
@@ -482,7 +500,7 @@ async function bukaModalKembalikan(idTrx) {
         <div class="barang-item">
           <div class="barang-info">
             <h4>${nama}</h4>
-            <p>Jumlah: ${d.jumlah} unit</p>
+            <p>Jumlah: ${d.jumlah} ${d.satuan || 'pcs'}</p>
           </div>
           <div style="font-weight: bold; color: var(--hijau-tosca);">WAJIB KEMBALI</div>
         </div>
@@ -523,5 +541,33 @@ async function submitPengembalian() {
     showToast("Gagal terhubung ke server.", "error"); 
   } finally { 
     btn.innerText = originalText; btn.disabled = false; 
+  }
+}
+
+async function simpanKehadiranDosen(idTrx) {
+  const isChecked = document.getElementById("chkDosenHadir").checked;
+  const statusText = document.getElementById("statusHadir");
+  const status = isChecked ? "Hadir" : "Tidak Hadir";
+  
+  statusText.innerText = "Menyimpan...";
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "updateKehadiranDosen");
+    fd.append("id_token", getToken());
+    fd.append("idTrx", idTrx);
+    fd.append("dosenHadir", status);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+    
+    if (result.success) {
+      statusText.innerText = "Status: " + status;
+      statusText.style.color = isChecked ? "#2E7D32" : "#C62828";
+    } else {
+      showToast("Gagal menyimpan: " + result.message, "error");
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
   }
 }

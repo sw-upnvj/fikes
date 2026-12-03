@@ -141,6 +141,37 @@
             <input type="text" id="inputLabBaru" placeholder="Contoh: Lab KMB, Lab Gadar...">
           </div>
 
+          <!-- Input Satuan (berlaku untuk BHP & Inventaris) -->
+          <div class="form-group" id="grupSatuan">
+            <label>Satuan *</label>
+            <input type="text" id="inputSatuan" list="listSatuan" placeholder="Contoh: pcs, box, 100 ml">
+            <datalist id="listSatuan">
+              <option value="pcs">
+              <option value="unit">
+              <option value="buah">
+              <option value="set">
+              <option value="pasang">
+              <option value="lembar">
+              <option value="roll">
+              <option value="pack">
+              <option value="box">
+              <option value="tube">
+              <option value="sachet">
+              <option value="botol">
+              <option value="ampul">
+              <option value="vial">
+              <option value="tablet">
+              <option value="kapsul">
+              <option value="100 ml">
+              <option value="250 ml">
+              <option value="500 ml">
+              <option value="1000 ml">
+              <option value="liter">
+              <option value="gram">
+              <option value="kg">
+            </datalist>
+          </div>
+
           <div class="form-group">
             <label>Tipe Aksi *</label>
             <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:8px;">
@@ -177,28 +208,32 @@
         </div>
       </div>
 
-      <!-- TAB 2: KETERSEDIAAN BARANG (Placeholder) -->
+            <!-- TAB 2: KETERSEDIAAN BARANG -->
       <div id="tabBarang" class="tab-content" style="display: none;">
         <div class="control-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
             <h2 class="section-title" style="margin:0;">Ketersediaan Barang</h2>
             <button onclick="loadStokBarang()" class="btn-quick" style="padding:8px 16px; flex:none;">🔄 Refresh</button>
-            </div>
+          </div>
 
-            <div id="stokSummary" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:20px;"></div>
+          <div id="stokSummary" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:20px;"></div>
 
-            <div style="display:flex; gap:8px; margin-bottom:12px;">
-            <button id="btnTabBHP" class="stok-tab-btn active" onclick="switchStokTab('BHP')">🧪 BHP</button>
-            <button id="btnTabINV" class="stok-tab-btn" onclick="switchStokTab('INV')">🔬 Inventaris</button>
-            </div>
+          <!-- Tombol Tab & Tambah Baru -->
+          <div style="display:flex; gap:8px; margin-bottom:12px; width: 100%;">
+            <button id="btnTabBHP" class="stok-tab-btn active" onclick="switchStokTab('BHP')" style="flex: 1;">🧪 BHP</button>
+            <button id="btnTabINV" class="stok-tab-btn" onclick="switchStokTab('INV')" style="flex: 1;">🔬 Inventaris</button>
+            <button onclick="bukaModalTambahBarang()" class="stok-tab-btn" style="flex: 1; background: var(--hijau-tosca); color: white; border-color: var(--hijau-tosca);">➕ Tambah</button>
+          </div>
 
-            <input type="text" id="searchStok" onkeyup="renderStokList()" placeholder="🔍 Cari nama atau kode barang..." class="input-search-stok">
+          <!-- Kolom Pencarian -->
+          <input type="text" id="searchStok" onkeyup="renderStokList()" placeholder="🔍 Cari nama atau kode barang..." class="input-search-stok" style="width: 100%; box-sizing: border-box;">
 
-            <div id="listStok" style="max-height:520px; overflow-y:auto;">
+          <!-- Daftar Barang -->
+          <div id="listStok" style="max-height:520px; overflow-y:auto; width: 100%;">
             <p style="text-align:center; color:#999;">Memuat data...</p>
-            </div>
+          </div>
         </div>
-        </div>
+      </div>
 
             <!-- TAB 3: LAPORAN -->
       <div id="tabLaporan" class="tab-content" style="display: none;">
@@ -277,6 +312,64 @@
         </div>
 
       </div>
+
+    <!-- MODAL TAMBAH BARANG BARU -->
+  <div id="modalTambahBarang" class="modal-overlay">
+    <div class="modal-content">
+      <h2 class="modal-title">Tambah Barang Baru</h2>
+      <p class="modal-subtitle">Daftarkan inventaris atau BHP baru</p>
+
+      <div class="form-group">
+        <label>Jenis Barang *</label>
+        <select id="inJenisBarang" onchange="toggleFormTambahBarang()">
+          <option value="BHP">🧪 BHP (Barang Habis Pakai)</option>
+          <option value="INV">🔬 Inventaris</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Nama Barang *</label>
+        <input type="text" id="inNamaBarang" placeholder="Contoh: Alkohol 70%">
+      </div>
+
+      <div class="form-group" id="grupLabTambah" style="display: none;">
+        <label>Nama Lab (Ruangan) *</label>
+        <input type="text" id="inLabTambah" placeholder="Contoh: Lab KMB, Lab Gadar..." list="listLabTambah">
+        <datalist id="listLabTambah">
+          <option value="Lab Keperawatan Dasar">
+          <option value="Lab Keperawatan Gawat Darurat">
+          <option value="Lab Keperawatan Anak">
+          <option value="Lab Keperawatan Maternitas">
+          <option value="Lab Keperawatan Jiwa">
+          <option value="Lab Keperawatan Komunitas">
+        </datalist>
+      </div>
+
+      <div class="form-group">
+        <label>Satuan *</label>
+        <input type="text" id="inSatuanTambah" list="listSatuanTambah" placeholder="Contoh: pcs, box, 100 ml">
+        <datalist id="listSatuanTambah">
+          <!-- Daftar sama seperti modal Update Stok -->
+          <option value="pcs"><option value="unit"><option value="buah"><option value="set">
+          <option value="pasang"><option value="lembar"><option value="roll"><option value="pack">
+          <option value="box"><option value="tube"><option value="sachet"><option value="botol">
+          <option value="ampul"><option value="vial"><option value="tablet"><option value="kapsul">
+          <option value="100 ml"><option value="250 ml"><option value="500 ml"><option value="1000 ml">
+          <option value="liter"><option value="gram"><option value="kg">
+        </datalist>
+      </div>
+
+      <div class="form-group">
+        <label>Stok Awal *</label>
+        <input type="number" id="inStokAwal" min="0" value="0">
+      </div>
+
+      <div class="modal-actions" style="display:flex; gap:10px; margin-top:24px;">
+        <button onclick="document.getElementById('modalTambahBarang').style.display='none'" class="btn-cancel">Batal</button>
+        <button id="btnSimpanBarangBaru" onclick="submitTambahBarangBaru()" class="btn-submit">💾 Simpan Barang</button>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL AKSI / DETAIL -->
   <div id="modalAksi" class="modal-overlay">

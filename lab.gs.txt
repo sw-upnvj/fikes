@@ -1,0 +1,645 @@
+// ==========================================
+// CONFIG — BACKEND LAB KEPERAWATAN
+// ==========================================
+const SPREADSHEET_ID = "1gs4vJySs3zg6gldmJty1gj9V0CmdYroxAJPoksC5NJY"; // Pastikan ID ini benar
+
+const SHEET_BHP        = "BHP";
+const SHEET_INVENTARIS = "Inventaris";
+const SHEET_LOG        = "Log_Transaksi";
+const SHEET_DETAIL     = "Log_Detail_Barang";
+const SHEET_JADWAL     = "Jadwal_Lab";
+const ALLOWED_DOMAINS = ["upnvj.ac.id", "mahasiswa.upnvj.ac.id"];
+const LAB_LIST = [
+  "Lab Keperawatan Dasar", "Lab Keperawatan Gawat Darurat", "Lab Keperawatan Anak",
+  "Lab Keperawatan Maternitas", "Lab Keperawatan Jiwa", "Lab Keperawatan Komunitas"
+];
+const SHEET_LOG_STOK = "Log_Stok";
+
+// ==========================================
+// HELPER & UTILS
+// ==========================================
+function getSS_() { return SpreadsheetApp.openById(SPREADSHEET_ID); }
+function getSheet_(name) { return getSS_().getSheetByName(name); }
+function jsonOut_(obj) { return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON); }
+function ok_(data) { return jsonOut_({ success: true, data: data || null }); }
+function err_(msg) { return jsonOut_({ success: false, message: msg }); }
+
+function verifyToken_(idToken) {
+  if (!idToken) throw new Error("Token tidak ada.");
+  try {
+    const parts = idToken.split(".");
+    const payload = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[1])).getDataAsString());
+    const email = (payload.email || "").toLowerCase();
+    if (!ALLOWED_DOMAINS.some(d => email.endsWith("@" + d))) throw new Error("Email tidak diizinkan");
+    if (payload.exp && payload.exp * 1000 < Date.now()) throw new Error("Token kedaluwarsa");
+    return { email: email, name: payload.name || email };
+  } catch (e) { throw new Error("Token tidak valid: " + e.message); }
+}
+
+function formatDate_(d) {
+  if (!d) return "";
+  if (d instanceof Date) return Utilities.formatDate(d, "Asia/Jakarta", "yyyy-MM-dd");
+  return String(d).trim().substring(0, 10);
+}
+
+// ==========================================
+// REQUEST HANDLER
+// ==========================================
+function doGet(e) { return handleRequest_(e); }
+function doPost(e) { return handleRequest_(e); }
+
+function handleRequest_(e) {
+  try {
+    const params = e.parameter || {};
+    const action = params.action;
+    if (!action) return err_("Parameter 'action' wajib diisi.");
+    if (action === "ping") return ok_({ message: "Backend Lab aktif" });
+
+    const user = verifyToken_(params.id_token);
+
+    switch (action) {
+      case "getBHP": return ok_(getBHP_());
+      case "getInventaris": return ok_(getInventaris_());
+      case "cekKetersediaanLab": return ok_(cekKetersediaanLab_(params));
+      
+      case "createTransaksi": return ok_(createTransaksi_(params, user));
+      case "getTransaksiSaya": return ok_(getTransaksiSaya_(user));
+      case "getAllTransaksi": return ok_(getAllTransaksi_(user));
+      case "getDetailTransaksi": return ok_(getDetailTransaksi_(params));
+
+      case "approveTransaksi": return ok_(approveTransaksi_(params, user));
+      case "serahkanBarang": return ok_(serahkanBarang_(params, user));
+      case "terimaBarang": return ok_(terimaBarang_(params, user));
+      
+      case "tambahPenggunaan": return ok_(tambahPenggunaan_(params, user));
+      case "approveTambahan": return ok_(approveTambahan_(params, user));
+      
+      case "kembalikanBarang": return ok_(kembalikanBarang_(params, user));
+      case "terimaKembali": return ok_(terimaKembali_(params, user));
+      case "selesaikanPraktik": return ok_(selesaikanPraktik_(params, user));
+      case "getRiwayatStok":    return ok_(getRiwayatStok_(params));
+      case "getLaporanPraktikum": return ok_(getLaporanPraktikum_(params));
+      case "getStokBarang":     return ok_(getStokBarang_());
+      case "updateStokBarang":  return ok_(updateStokBarang_(params, user));
+
+      default: return err_("Action tidak dikenal: " + action);
+    }
+  } catch (e) { return err_(e.message || String(e)); }
+}
+
+// ==========================================
+// MASTER BARANG
+// ==========================================
+function getBHP_() {
+  const rows = getSheet_(SHEET_BHP).getDataRange().getValues(); rows.shift();
+  return rows.filter(r => r[0]).map(r => ({
+    kode: String(r[0]).trim(), nama: String(r[1]).trim(), satuan: String(r[2]).trim(), stok: Number(r[3]) || 0
+  }));
+}
+
+function getInventaris_() {
+  const rows = getSheet_(SHEET_INVENTARIS).getDataRange().getValues(); rows.shift();
+  return rows.filter(r => r[0]).map(r => ({
+    kode: String(r[0]).trim(), nama: String(r[1]).trim(), lab: String(r[2]).trim(),
+    stokTotal: Number(r[3]) || 0, stokDipinjam: Number(r[4]) || 0, stokTersedia: Number(r[5]) || 0
+  }));
+}
+
+// ==========================================
+// KETERSEDIAAN BARANG (ADMIN)
+// ==========================================
+function verifyAdmin_(p) {
+  const role = String(p.userRole || "").toLowerCase().trim();
+  if (!["administrator", "admin", "laboran"].includes(role)) {
+    throw new Error("Akses ditolak. Hanya laboran/admin yang dapat mengubah stok.");
+  }
+}
+
+function getStokBarang_() {
+  return { bhp: getBHP_(), inventaris: getInventaris_() };
+}
+
+function updateStokBarang_(p, user) {
+  verifyAdmin_(p);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const kode     = String(p.kode || "").trim();
+    const jenis    = String(p.jenis || "").trim();       // "BHP" | "INV"
+    const tipeAksi = String(p.tipeAksi || "").trim();    // "tambah" | "kurangi" | "set"
+    const nilai    = Number(p.nilai);
+    const ket      = String(p.keterangan || "").trim();
+
+    if (!kode) throw new Error("Kode barang wajib diisi.");
+    if (!["BHP", "INV"].includes(jenis)) throw new Error("Jenis harus BHP atau INV.");
+    if (!["tambah", "kurangi", "set"].includes(tipeAksi)) throw new Error("Tipe aksi tidak valid.");
+    if (isNaN(nilai) || nilai < 0) throw new Error("Nilai harus angka ≥ 0.");
+    if (tipeAksi !== "set" && nilai === 0) throw new Error("Nilai harus > 0.");
+
+    let nama = "", stokLama = 0, stokBaru = 0;
+
+    if (jenis === "BHP") {
+      const sh = getSheet_(SHEET_BHP), rows = sh.getDataRange().getValues();
+      let idx = -1;
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]).trim() === kode) {
+          idx = i; nama = String(rows[i][1]).trim(); stokLama = Number(rows[i][3]) || 0; break;
+        }
+      }
+      if (idx === -1) throw new Error("Barang BHP tidak ditemukan.");
+
+      if (tipeAksi === "tambah") stokBaru = stokLama + nilai;
+      else if (tipeAksi === "kurangi") {
+        stokBaru = stokLama - nilai;
+        if (stokBaru < 0) throw new Error("Stok tidak cukup. Stok saat ini: " + stokLama + ".");
+      } else stokBaru = nilai;
+
+      sh.getRange(idx + 1, 4).setValue(stokBaru);
+
+    } else {
+      const sh = getSheet_(SHEET_INVENTARIS), rows = sh.getDataRange().getValues();
+      let idx = -1, totalLama = 0, dipinjam = 0;
+      for (let i = 1; i < rows.length; i++) {
+        if (String(rows[i][0]).trim() === kode) {
+          idx = i; nama = String(rows[i][1]).trim();
+          totalLama = Number(rows[i][3]) || 0;
+          dipinjam  = Number(rows[i][4]) || 0;
+          break;
+        }
+      }
+      if (idx === -1) throw new Error("Barang Inventaris tidak ditemukan.");
+            // Update nama lab jika diisi oleh admin
+      const labBaru = String(p.labBaru || "").trim();
+      if (labBaru) {
+        sh.getRange(idx + 1, 3).setValue(labBaru); // Kolom C (ke-3) adalah Lab
+        nama = nama; // Pastikan nama barang tetap
+      }
+      stokLama = totalLama;
+
+      if (tipeAksi === "tambah") stokBaru = totalLama + nilai;
+      else if (tipeAksi === "kurangi") stokBaru = totalLama - nilai;
+      else stokBaru = nilai;
+
+      if (stokBaru < dipinjam) {
+        throw new Error("Total tidak boleh < yang sedang dipinjam (" + dipinjam + ").");
+      }
+      const tersedia = stokBaru - dipinjam;
+      sh.getRange(idx + 1, 4).setValue(stokBaru);   // stokTotal
+      sh.getRange(idx + 1, 6).setValue(tersedia);   // stokTersedia
+    }
+
+    logStokChange_(user.email, kode, nama, jenis, tipeAksi, nilai, stokLama, stokBaru, ket);
+
+    return {
+      message: 'Stok "' + nama + '" berhasil diupdate: ' + stokLama + ' → ' + stokBaru + '.',
+      kode: kode, nama: nama, jenis: jenis, stokLama: stokLama, stokBaru: stokBaru
+    };
+  } finally { lock.releaseLock(); }
+}
+
+function logStokChange_(email, kode, nama, jenis, tipeAksi, nilai, stokLama, stokBaru, ket) {
+  let sh = getSS_().getSheetByName(SHEET_LOG_STOK);
+  if (!sh) {
+    sh = getSS_().insertSheet(SHEET_LOG_STOK);
+    sh.appendRow(["Timestamp", "Email Admin", "Kode", "Nama Barang", "Jenis", "Tipe Aksi", "Nilai", "Stok Lama", "Stok Baru", "Keterangan"]);
+    sh.getRange(1, 1, 1, 10).setFontWeight("bold").setBackground("#d9ead3");
+  }
+  sh.appendRow([new Date(), email, kode, nama, jenis, tipeAksi, nilai, stokLama, stokBaru, ket]);
+}
+
+
+
+function logStokChange_(email, kode, nama, jenis, tipeAksi, nilai, stokLama, stokBaru, ket) {
+  let sh = getSS_().getSheetByName(SHEET_LOG_STOK);
+  if (!sh) {
+    sh = getSS_().insertSheet(SHEET_LOG_STOK);
+    sh.appendRow(["Timestamp", "Email Admin", "Kode", "Nama Barang", "Jenis", "Tipe Aksi", "Nilai", "Stok Lama", "Stok Baru", "Keterangan"]);
+    sh.getRange(1, 1, 1, 10).setFontWeight("bold").setBackground("#d9ead3");
+  }
+  sh.appendRow([new Date(), email, kode, nama, jenis, tipeAksi, nilai, stokLama, stokBaru, ket]);
+}
+
+function getRiwayatStok_(p) {
+  const sh = getSS_().getSheetByName(SHEET_LOG_STOK);
+  if (!sh) return [];
+  const rows = sh.getDataRange().getValues();
+  if (rows.length <= 1) return [];
+
+  const limit = Math.min(Number(p.limit) || 20, 100);
+  const kode  = p.kode ? String(p.kode).trim() : null;
+  const out = [];
+
+  for (let i = rows.length - 1; i >= 1 && out.length < limit; i--) {
+    if (kode && String(rows[i][2]).trim() !== kode) continue;
+    out.push({
+      timestamp: rows[i][0] instanceof Date ? rows[i][0].toISOString() : String(rows[i][0]),
+      emailAdmin: String(rows[i][1]),
+      kode: String(rows[i][2]),
+      nama: String(rows[i][3]),
+      jenis: String(rows[i][4]),
+      tipeAksi: String(rows[i][5]),
+      nilai: Number(rows[i][6]),
+      stokLama: Number(rows[i][7]),
+      stokBaru: Number(rows[i][8]),
+      keterangan: String(rows[i][9] || "")
+    });
+  }
+  return out;
+}
+
+// ==========================================
+// JADWAL LAB
+// ==========================================
+function cekKetersediaanLab_(p) {
+  const tgl = p.tanggal, jm = p.jamMulai, js = p.jamSelesai;
+  const rows = getSheet_(SHEET_JADWAL).getDataRange().getValues(); rows.shift();
+  const res = {}; LAB_LIST.forEach(l => res[l] = "tersedia");
+  
+  rows.forEach(r => {
+    if (!r[0] || String(r[5]).trim() === "Kosong" || formatDate_(r[1]) !== tgl) return;
+    if (res[String(r[0]).trim()] === "terpakai") return;
+    const timeToMin = t => { const m = String(t).match(/^(\d{1,2}):(\d{2})/); return m ? parseInt(m[1])*60 + parseInt(m[2]) : null; };
+    const a1 = timeToMin(r[2]), a2 = timeToMin(r[3]), b1 = timeToMin(jm), b2 = timeToMin(js);
+    if (a1 !== null && a2 !== null && b1 !== null && b2 !== null && a1 < b2 && a2 > b1) {
+      res[String(r[0]).trim()] = "terpakai";
+    }
+  });
+  return { status: res };
+}
+
+// ==========================================
+// TRANSAKSI & DETAIL
+// ==========================================
+function mapTrxRow_(r) {
+  return {
+    idTrx: String(r[0]).trim(), timestamp: r[1] instanceof Date ? r[1].toISOString() : String(r[1]),
+    emailUser: String(r[2]).trim(), namaPJ: String(r[3]).trim(), noHP: String(r[4]).trim(),
+    namaDosen: String(r[5]).trim(), tanggalKegiatan: formatDate_(r[6]), jamMulai: String(r[7]).replace(/'/g, "").trim(),
+    jamSelesai: String(r[8]).replace(/'/g, "").trim(), prodi: String(r[9]).trim(), matakuliah: String(r[10]).trim(),
+    prosedur: String(r[11]).trim(), jenisKegiatan: String(r[12]).trim(), semester: String(r[13]).trim(),
+    lab: String(r[14]).trim(), status: String(r[15]).trim(), catatanAdmin: String(r[16] || "").trim()
+  };
+}
+
+function createTransaksi_(p, user) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    let items = JSON.parse(p.items || "[]");
+    if (items.length === 0) throw new Error("Pilih minimal 1 barang.");
+
+    const idTrx = "TRX-" + new Date().getTime();
+    const now = new Date();
+    
+    getSheet_(SHEET_LOG).appendRow([
+      idTrx, now, user.email, p.namaPJ, p.noHP, p.namaDosen, p.tanggalKegiatan,
+      "'" + p.jamMulai, "'" + p.jamSelesai, p.prodi, p.matakuliah, p.prosedur,
+      p.jenisKegiatan, p.semester, p.lab, "Menunggu_Approval", "", ""
+    ]);
+
+    const dsh = getSheet_(SHEET_DETAIL);
+    items.forEach(it => {
+      dsh.appendRow([idTrx, it.kode, it.jenis, Number(it.jumlah), "", now, "Pending"]); // Catatan awal "Pending"
+    });
+
+    getSheet_(SHEET_JADWAL).appendRow([p.lab, p.tanggalKegiatan, p.jamMulai, p.jamSelesai, idTrx, "Kosong"]);
+    return { idTrx: idTrx };
+  } finally { lock.releaseLock(); }
+}
+
+function getTransaksiSaya_(user) {
+  const rows = getSheet_(SHEET_LOG).getDataRange().getValues(); rows.shift();
+  const trxs = rows.filter(r => r[0] && String(r[2]).toLowerCase() === user.email.toLowerCase()).map(mapTrxRow_).reverse().slice(0, 30); // Batasi 30 terakhir
+  
+  const dRows = getSheet_(SHEET_DETAIL).getDataRange().getValues(); dRows.shift();
+  
+  trxs.forEach(t => {
+    const details = dRows.filter(r => String(r[0]).trim() === t.idTrx);
+    t.ada_inv_belum_kembali = details.some(r => 
+      String(r[2]).trim() === "INV" && 
+      String(r[4]).trim() === "" && 
+      String(r[6]).trim() !== "Ditolak" && 
+      String(r[6]).trim() !== "Tambah (Pending)"
+    );
+  });
+  
+  return trxs;
+}
+
+function getAllTransaksi_(user) {
+  const rows = getSheet_(SHEET_LOG).getDataRange().getValues(); rows.shift();
+  // Ambil semua, urutkan dari terbaru, lalu POTONG hanya 50 teratas
+  return rows.filter(r => r[0]).map(mapTrxRow_).reverse().slice(0, 50);
+}
+
+function getDetailTransaksi_(p) {
+  const rows = getSheet_(SHEET_LOG).getDataRange().getValues(); rows.shift();
+  const trx = rows.find(r => String(r[0]).trim() === p.idTrx);
+  if (!trx) throw new Error("Transaksi tidak ditemukan.");
+
+  const drows = getSheet_(SHEET_DETAIL).getDataRange().getValues(); drows.shift();
+  const details = drows.filter(r => String(r[0]).trim() === p.idTrx).map(r => ({
+    kode: String(r[1]).trim(), jenis: String(r[2]).trim(), jumlah: Number(r[3]) || 0,
+    kondisiKembali: String(r[4] || "").trim(), waktuTambah: r[5] instanceof Date ? r[5].toISOString() : String(r[5]),
+    catatan: String(r[6] || "").trim()
+  }));
+
+  return { transaksi: mapTrxRow_(trx), detail: details };
+}
+
+function findTrxRow_(idTrx) {
+  const sh = getSheet_(SHEET_LOG);
+  // TextFinder mencari langsung ke sel, tanpa memuat seluruh sheet ke memori
+  const finder = sh.createTextFinder(idTrx).matchEntireCell(true).findNext();
+  if (!finder) throw new Error("Transaksi tidak ditemukan.");
+  
+  const rowIndex = finder.getRow();
+  // Ambil 1 baris tersebut saja
+  const row = sh.getRange(rowIndex, 1, 1, sh.getLastColumn()).getValues()[0];
+  return { sheet: sh, rowIndex: rowIndex, row: row };
+}
+
+function updateTrxStatus_(idTrx, newStatus, catatanAdmin) {
+  const { sheet, rowIndex } = findTrxRow_(idTrx);
+  sheet.getRange(rowIndex, 16).setValue(newStatus);
+  if (catatanAdmin !== undefined) sheet.getRange(rowIndex, 17).setValue(catatanAdmin);
+}
+
+// ==========================================
+// ALUR ADMIN (PENGAJUAN AWAL)
+// ==========================================
+function approveTransaksi_(p, user) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const { row } = findTrxRow_(p.idTrx);
+    if (String(row[15]).trim() !== "Menunggu_Approval") throw new Error("Status bukan Menunggu Approval.");
+
+    let statusBarang = {};
+    try { statusBarang = JSON.parse(p.statusBarang || "{}"); } catch (e) {}
+
+        // ... kode di atasnya ...
+    const dsh = getSheet_(SHEET_DETAIL), drows = dsh.getDataRange().getValues(); 
+    // HAPUS ATAU KOMENTARI BARIS: drows.shift();
+    
+    const bhpSheet = getSheet_(SHEET_BHP), bhpRows = bhpSheet.getDataRange().getValues();
+    const invSheet = getSheet_(SHEET_INVENTARIS), invRows = invSheet.getDataRange().getValues();
+
+    let adaDisetujui = false, adaDitolak = false;
+
+    // Mulai dari i = 1 (karena baris 0 adalah header)
+    for (let i = 1; i < drows.length; i++) { 
+      if (String(drows[i][0]).trim() !== p.idTrx) continue;
+      
+      const kode = String(drows[i][1]).trim(), jenis = String(drows[i][2]).trim(), jumlah = Number(drows[i][3]);
+      const status = statusBarang[kode] || "tersedia";
+
+      if (status === "tidak") {
+        dsh.getRange(i + 1, 7).setValue("Ditolak"); // i + 1 adalah baris yang benar
+        adaDitolak = true;
+      } else {
+        dsh.getRange(i + 1, 7).setValue("Disetujui");
+        adaDisetujui = true;
+
+        // ... (logika potong stok BHP & INV tetap sama) ...
+        if (jenis === "BHP") {
+          for (let j = 1; j < bhpRows.length; j++) {
+            if (String(bhpRows[j][0]).trim() === kode) {
+              bhpSheet.getRange(j + 1, 4).setValue(Number(bhpRows[j][3]) - jumlah); break;
+            }
+          }
+        } else if (jenis === "INV") {
+          for (let j = 1; j < invRows.length; j++) {
+            if (String(invRows[j][0]).trim() === kode) {
+              const total = Number(invRows[j][3]);
+              const dipinjam = Number(invRows[j][4]) + jumlah;
+              invSheet.getRange(j + 1, 5).setValue(dipinjam);
+              invSheet.getRange(j + 1, 6).setValue(total - dipinjam); break;
+            }
+          }
+        }
+      }
+    }
+    // ... (sisa kode di bawahnya tetap sama) ...
+
+    if (!adaDisetujui) {
+      updateTrxStatus_(p.idTrx, "Ditolak", p.catatanAdmin || "Semua barang ditolak.");
+      return { message: "Semua barang ditolak. Pengajuan dibatalkan." };
+    }
+
+    const jsh = getSheet_(SHEET_JADWAL), jrows = jsh.getDataRange().getValues();
+    for (let i = 1; i < jrows.length; i++) {
+      if (String(jrows[i][4]).trim() === p.idTrx) { jsh.getRange(i + 1, 6).setValue("Terpakai"); break; }
+    }
+
+    updateTrxStatus_(p.idTrx, adaDitolak ? "Sebagian_Disetujui" : "Disetujui", p.catatanAdmin || "");
+    return { message: "Ketersediaan disimpan. Silakan serahkan barang." };
+  } finally { lock.releaseLock(); }
+}
+
+function serahkanBarang_(p, user) {
+  const { row } = findTrxRow_(p.idTrx);
+  const st = String(row[15]).trim();
+  if (st !== "Disetujui" && st !== "Sebagian_Disetujui") throw new Error("Status belum disetujui.");
+  updateTrxStatus_(p.idTrx, "Barang_Siap", p.catatanAdmin || "");
+  return { message: "Barang siap diambil user." };
+}
+
+// ==========================================
+// ALUR USER (TERIMA BARANG)
+// ==========================================
+function terimaBarang_(p, user) {
+  const { row } = findTrxRow_(p.idTrx);
+  if (String(row[2]).toLowerCase() !== user.email.toLowerCase()) throw new Error("Bukan pemilik transaksi.");
+  if (String(row[15]).trim() !== "Barang_Siap") throw new Error("Barang belum siap.");
+
+  // Ubah status ke Sedang Dipinjam (baik BHP saja, INV saja, atau keduanya)
+  updateTrxStatus_(p.idTrx, "Sedang_Dipinjam", "");
+  return { message: "Barang diterima. Silakan lanjutkan praktikum." };
+}
+
+// ==========================================
+// ALUR TAMBAH BARANG
+// ==========================================
+function tambahPenggunaan_(p, user) {
+  const { row } = findTrxRow_(p.idTrx);
+  if (String(row[2]).toLowerCase() !== user.email.toLowerCase()) throw new Error("Bukan pemilik.");
+  
+  const st = String(row[15]).trim();
+  if (st !== "Sedang_Dipinjam" && st !== "Barang_Siap" && st !== "Sebagian_Disetujui" && st !== "Ditolak") {
+    throw new Error("Status tidak valid untuk tambah barang.");
+  }
+
+  let items = JSON.parse(p.items || "[]");
+  const dsh = getSheet_(SHEET_DETAIL), now = new Date();
+
+  items.forEach(it => {
+    dsh.appendRow([p.idTrx, it.kode, it.jenis, Number(it.jumlah), "", now, "Tambah (Pending)"]);
+  });
+
+  updateTrxStatus_(p.idTrx, "Menunggu_Approval_Tambahan", "");
+  return { message: "Tambahan diajukan. Menunggu persetujuan." };
+}
+
+function approveTambahan_(p, user) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const { row } = findTrxRow_(p.idTrx);
+    if (String(row[15]).trim() !== "Menunggu_Approval_Tambahan") throw new Error("Bukan status Tambahan.");
+
+    let statusBarang = {};
+    try { statusBarang = JSON.parse(p.statusBarang || "{}"); } catch (e) {}
+
+    const dsh = getSheet_(SHEET_DETAIL), drows = dsh.getDataRange().getValues();
+    const bhpSheet = getSheet_(SHEET_BHP), bhpRows = bhpSheet.getDataRange().getValues();
+    const invSheet = getSheet_(SHEET_INVENTARIS), invRows = invSheet.getDataRange().getValues();
+
+    let adaDisetujui = false, adaDitolak = false;
+
+    for (let i = 1; i < drows.length; i++) {
+      // Hanya proses barang yang statusnya Tambah (Pending)
+      if (String(drows[i][0]).trim() !== p.idTrx || String(drows[i][6]).trim() !== "Tambah (Pending)") continue;
+      
+      const kode = String(drows[i][1]).trim(), jenis = String(drows[i][2]).trim(), jumlah = Number(drows[i][3]);
+      const status = statusBarang[kode] || "tersedia";
+
+      if (status === "tidak") {
+        dsh.getRange(i + 1, 7).setValue("Ditolak");
+        adaDitolak = true;
+      } else {
+        dsh.getRange(i + 1, 7).setValue("Tambah (Disetujui)");
+        adaDisetujui = true;
+
+        if (jenis === "BHP") {
+          for (let j = 1; j < bhpRows.length; j++) {
+            if (String(bhpRows[j][0]).trim() === kode) { bhpSheet.getRange(j + 1, 4).setValue(Number(bhpRows[j][3]) - jumlah); break; }
+          }
+        } else if (jenis === "INV") {
+          for (let j = 1; j < invRows.length; j++) {
+            if (String(invRows[j][0]).trim() === kode) {
+              const total = Number(invRows[j][3]), dipinjam = Number(invRows[j][4]) + jumlah;
+              invSheet.getRange(j + 1, 5).setValue(dipinjam); invSheet.getRange(j + 1, 6).setValue(total - dipinjam); break;
+            }
+          }
+        }
+      }
+    }
+
+    // KUNCI PERBAIKAN: Kembalikan ke Disetujui/Sebagian agar tombol Serahkan muncul
+    // JANGAN dilempar ke Sedang_Dipinjam
+    let statusAkhir = adaDitolak ? "Sebagian_Disetujui" : "Disetujui";
+    
+    // Cek apakah sebelumnya transaksi ini sudah pernah diserahkan (Sedang dipinjam)
+    // Jika iya, kita tetap perlu tahap serah terima untuk barang baru
+    updateTrxStatus_(p.idTrx, statusAkhir, p.catatanAdmin || "");
+    
+    return { message: "Tambahan diproses. Silakan serahkan barang fisik." };
+  } finally { lock.releaseLock(); }
+}
+
+// ==========================================
+// ALUR PENGEMBALIAN & SELESAI
+// ==========================================
+function kembalikanBarang_(p, user) {
+  const { row } = findTrxRow_(p.idTrx);
+  if (String(row[2]).toLowerCase() !== user.email.toLowerCase()) throw new Error("Bukan pemilik.");
+  if (String(row[15]).trim() !== "Sedang_Dipinjam") throw new Error("Status bukan sedang dipinjam.");
+
+  // Validasi: Pastikan benar-benar ada barang INV yang belum kembali
+  const dsh = getSheet_(SHEET_DETAIL), drows = dsh.getDataRange().getValues();
+  const adaInvBelumKembali = drows.some(r => 
+    String(r[0]).trim() === p.idTrx && 
+    String(r[2]).trim() === "INV" && 
+    String(r[4]).trim() === "" && 
+    String(r[6]).trim() !== "Ditolak" && 
+    String(r[6]).trim() !== "Tambah (Pending)"
+  );
+
+  if (!adaInvBelumKembali) throw new Error("Tidak ada inventaris yang perlu dikembalikan.");
+
+  updateTrxStatus_(p.idTrx, "Menunggu_Konfirmasi_Kembali", p.catatanAdmin || "");
+  return { message: "Pengembalian diajukan. Menunggu verifikasi." };
+}
+
+function terimaKembali_(p, user) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const { row } = findTrxRow_(p.idTrx);
+    if (String(row[15]).trim() !== "Menunggu_Konfirmasi_Kembali") throw new Error("Bukan status pengembalian.");
+
+    const dsh = getSheet_(SHEET_DETAIL), drows = dsh.getDataRange().getValues(); 
+    // HAPUS BARIS: drows.shift();
+    
+    const invSheet = getSheet_(SHEET_INVENTARIS), invRows = invSheet.getDataRange().getValues();
+
+    for (let i = 1; i < drows.length; i++) { // Mulai dari 1
+      if (String(drows[i][0]).trim() !== p.idTrx || String(drows[i][2]).trim() !== "INV") continue;
+      
+      // Kembalikan stok
+      const kode = String(drows[i][1]).trim(), jumlah = Number(drows[i][3]);
+      for (let j = 1; j < invRows.length; j++) {
+        if (String(invRows[j][0]).trim() === kode) {
+          const total = Number(invRows[j][3]), dipinjam = Math.max(0, Number(invRows[j][4]) - jumlah);
+          invSheet.getRange(j + 1, 5).setValue(dipinjam); invSheet.getRange(j + 1, 6).setValue(total - dipinjam); break;
+        }
+      }
+      
+      // Tandai di detail bahwa ini sudah kembali
+      dsh.getRange(i + 1, 5).setValue("Dikembalikan");
+    }
+
+    // Kembalikan ke Sedang_Dipinjam agar user bisa klik Praktik Selesai
+    updateTrxStatus_(p.idTrx, "Sedang_Dipinjam", p.catatanAdmin || "");
+    return { message: "Barang inventaris diterima kembali. Silakan selesaikan praktikum." };
+  } finally { lock.releaseLock(); }
+}
+
+// ==========================================
+// FITUR LAPORAN
+// ==========================================
+function getLaporanPraktikum_(p) {
+  const startDate = p.startDate;
+  const endDate = p.endDate;
+  
+  if (!startDate || !endDate) throw new Error("Tanggal mulai dan selesai harus diisi.");
+
+  const rows = getSheet_(SHEET_LOG).getDataRange().getValues(); 
+  rows.shift(); // buang header
+
+  // Filter transaksi: Tanggal sesuai, dan status BUKAN menunggu/ditolak
+  const filtered = rows.filter(r => {
+    const tgl = formatDate_(r[6]); // Kolom ke-7 (index 6) adalah tanggalKegiatan
+    const status = String(r[15] || "").trim(); // Kolom ke-16 (index 15) adalah status
+    
+    const isDateInRange = tgl >= startDate && tgl <= endDate;
+    const isValidStatus = status !== "Menunggu_Approval" && 
+                          status !== "Menunggu_Approval_Tambahan" && 
+                          status !== "Ditolak" && 
+                          status !== "Menunggu_Konfirmasi_Kembali";
+                          
+    return isDateInRange && isValidStatus;
+  }).map(mapTrxRow_);
+
+  // Urutkan berdasarkan tanggal kegiatan (paling awal ke paling akhir)
+  filtered.sort((a, b) => new Date(a.tanggalKegiatan) - new Date(b.tanggalKegiatan));
+
+  return filtered;
+}
+
+function selesaikanPraktik_(p, user) {
+  const { row } = findTrxRow_(p.idTrx);
+  if (String(row[2]).toLowerCase() !== user.email.toLowerCase()) throw new Error("Bukan pemilik.");
+  if (String(row[15]).trim() !== "Sedang_Dipinjam") throw new Error("Status bukan sedang dipinjam.");
+
+  const dsh = getSheet_(SHEET_DETAIL), drows = dsh.getDataRange().getValues();
+  const adaInvBelumKembali = drows.some(r => 
+    String(r[0]).trim() === p.idTrx && 
+    String(r[2]).trim() === "INV" && 
+    String(r[4]).trim() === "" && // Kondisi kembali kosong
+    String(r[6]).trim() !== "Ditolak" && String(r[6]).trim() !== "Tambah (Pending)"
+  );
+
+  if (adaInvBelumKembali) throw new Error("Masih ada inventaris yang belum dikembalikan!");
+
+  updateTrxStatus_(p.idTrx, "Selesai", p.catatanAdmin || "Selesai oleh user.");
+  return { message: "Praktikum selesai. Terima kasih!" };
+}

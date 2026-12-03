@@ -137,7 +137,7 @@ async function bukaModalDetail(idTrx) {
     let itemsHtml = detail.map(d => {
       let labelStatus = "";
       let tombolAksi = "";
-      const namaBarang = d.kode; 
+       const namaBarang = (stokBHP.find(x => x.kode === d.kode)?.nama) || (stokINV.find(x => x.kode === d.kode)?.nama) || d.kode;
 
             if (d.catatan === "Ditolak") {
         labelStatus = `<span style="background:#FFEBEE; color:#C62828; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">❌ DITOLAK</span>`;
@@ -168,21 +168,24 @@ async function bukaModalDetail(idTrx) {
 
       return `
       <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #ddd; padding: 10px 0; gap: 10px;">
-        <span style="flex:1;">${namaBarang} (${d.jenis}) — ${d.jumlah} unit ${labelStatus}</span>
+      <span style="flex:1;">${namaBarang} (${d.jenis}) — ${d.jumlah} ${d.satuan || 'unit'} ${labelStatus}</span>
         ${tombolAksi}
       </div>
     `}).join("");
 
     document.getElementById("modalInfo").innerHTML = `
       <p><strong>Status:</strong> <span class="badge-status status-${statusTampil}">${statusTampil.replace(/_/g,' ')}</span></p>
-      <p><strong>Pemesan:</strong> ${transaksi.namaPJ} (${transaksi.noHP})</p>
+      <p><strong>Pemesan:</strong> ${transaksi.namaPJ} ${transaksi.noHP ? `— <a href="https://wa.me/${String(transaksi.noHP).replace(/^0/, '62').replace(/\D/g, '')}?text=Halo%20${encodeURIComponent(transaksi.namaPJ)},%20saya%20Laboran%20Lab%20Keperawatan." target="_blank" style="color: #25D366; font-weight: bold; text-decoration: none;">💬 Chat WA</a>` : ''}</p>
+      ${transaksi.dosenHadir ? `<p><strong>Dosen Praktik:</strong> ${transaksi.namaDosen} — <span style="color: ${transaksi.dosenHadir === 'Hadir' ? '#2E7D32' : '#C62828'}; font-weight: bold;">${transaksi.dosenHadir}</span></p>` : ''}
       <p><strong>Waktu:</strong> ${formatTanggal(transaksi.tanggalKegiatan)} (${formatJam(transaksi.jamMulai)} - ${formatJam(transaksi.jamSelesai)})</p>
       <p><strong>Lab:</strong> ${transaksi.lab}</p>
+        ${transaksi.linkAbsensi ? `<p><strong>Link Absensi:</strong> <a href="${transaksi.linkAbsensi}" target="_blank" style="color:var(--hijau-tosca); text-decoration:underline; font-weight:bold;">📄 Buka Google Sheet Absensi</a></p>` : ''}
       <hr style="margin: 10px 0; border: 0; border-top: 1px dashed #ddd;">
       <p><strong>Rincian Barang:</strong></p>
       <div>${itemsHtml}</div>
       ${transaksi.catatanAdmin ? `<p style="margin-top:10px; color: #c0392b;"><strong>Catatan Anda:</strong> ${transaksi.catatanAdmin}</p>` : ''}
     `;
+
 
     // TAMPILKAN TOMBOL & CATATAN SESUAI STATUS
     if (statusTampil === 'Menunggu_Approval' || statusTampil === 'Menunggu_Approval_Tambahan' || statusTampil === 'Menunggu_Konfirmasi_Kembali') {
@@ -361,7 +364,7 @@ function renderStokList() {
         <div class="stok-item">
           <div class="stok-item-info">
             <h4>${b.nama} <span class="stok-badge ${cls}">${b.lab}</span></h4>
-            <p><strong>Kode:</strong> ${b.kode} | <strong>Tersedia:</strong> ${b.stokTersedia} | <strong>Dipinjam:</strong> ${b.stokDipinjam} | <strong>Total:</strong> ${b.stokTotal}</p>
+            <p><strong>Kode:</strong> ${b.kode} | <strong>Tersedia:</strong> ${b.stokTersedia} ${b.satuan || 'pcs'} | <strong>Dipinjam:</strong> ${b.stokDipinjam} ${b.satuan || 'pcs'} | <strong>Total:</strong> ${b.stokTotal} ${b.satuan || 'pcs'}</p>
           </div>
           <button class="btn-stok-aksi" onclick="bukaModalStok('${key}')">✏️ Update</button>
         </div>`;
@@ -398,6 +401,8 @@ function bukaModalStok(key) {
     grupLab.style.display = "none";
     document.getElementById("inputLabBaru").value = "";
   }
+    // Isi satuan
+  document.getElementById("inputSatuan").value = item.satuan || "pcs";
   // -----------------------------------------------------
 
   setTipeAksi('tambah');
@@ -467,6 +472,7 @@ async function submitUpdateStok() {
     fd.append("tipeAksi",  stokTipeAktif);
     fd.append("nilai",     nilai);
     fd.append("keterangan", ket);
+    fd.append("satuan", document.getElementById("inputSatuan").value.trim());
     
     // TAMBAHAN UNTUK NAMA LAB
     if (stokEditAktif.jenis === 'INV') {
@@ -556,6 +562,7 @@ async function submitUpdateStok() {
     fd.append("tipeAksi",  stokTipeAktif);
     fd.append("nilai",     nilai);
     fd.append("keterangan", ket);
+    fd.append("satuan", document.getElementById("inputSatuan").value.trim());
 
     const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
     const result = await res.json();
@@ -743,4 +750,76 @@ function renderMatrixPemetaan() {
   });
 
   container.innerHTML = html || "<p style='text-align:center;'>Tidak ada jadwal pada rentang tanggal ini.</p>";
+}
+
+// ==========================================
+// FITUR TAMBAH BARANG BARU
+// ==========================================
+function bukaModalTambahBarang() {
+  document.getElementById("inNamaBarang").value = "";
+  document.getElementById("inLabTambah").value = "";
+  document.getElementById("inSatuanTambah").value = "";
+  document.getElementById("inStokAwal").value = "0";
+  document.getElementById("inJenisBarang").value = "BHP";
+  
+  toggleFormTambahBarang(); 
+  document.getElementById("modalTambahBarang").style.display = "flex";
+}
+
+function toggleFormTambahBarang() {
+  const jenis = document.getElementById("inJenisBarang").value;
+  const grupLab = document.getElementById("grupLabTambah");
+  if (jenis === "INV") {
+    grupLab.style.display = "block";
+  } else {
+    grupLab.style.display = "none";
+  }
+}
+
+async function submitTambahBarangBaru() {
+  const jenis = document.getElementById("inJenisBarang").value;
+  const nama = document.getElementById("inNamaBarang").value.trim();
+  const satuan = document.getElementById("inSatuanTambah").value.trim();
+  const stokAwal = parseInt(document.getElementById("inStokAwal").value) || 0;
+  const lab = document.getElementById("inLabTambah").value.trim();
+
+  if (!nama || !satuan) {
+    showToast("Nama Barang dan Satuan wajib diisi.", "error");
+    return;
+  }
+  if (jenis === "INV" && !lab) {
+    showToast("Nama Lab wajib diisi untuk Inventaris.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("btnSimpanBarangBaru");
+  const originalText = btn.innerText;
+  btn.innerText = "Menyimpan..."; btn.disabled = true;
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "tambahBarangBaru");
+    fd.append("id_token", getToken());
+    fd.append("userRole", currentUser.role);
+    fd.append("jenis", jenis);
+    fd.append("nama", nama);
+    fd.append("satuan", satuan);
+    fd.append("stokAwal", stokAwal);
+    fd.append("lab", lab);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      document.getElementById("modalTambahBarang").style.display = "none";
+      loadStokBarang(); // Refresh daftar stok
+    } else {
+      showToast("Gagal: " + result.message, "error");
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
+  } finally {
+    btn.innerText = originalText; btn.disabled = false;
+  }
 }
