@@ -619,3 +619,36 @@ input[type="datetime-local"] {
     box-sizing: border-box !important;
   }
 }
+
+
+/* ============================================================
+   PERBAIKAN ALIGNMENT LAYAR DESKTOP (RATA KIRI-KANAN)
+   ============================================================ */
+
+/* Kita samakan lebar maksimal (max-width) untuk semua elemen utama */
+.app-header .header-content,
+.container,
+.tab-menu {
+    width: 100% !important;
+    max-width: 1100px !important; /* Lebar standar biar lega di desktop */
+    margin-left: auto !important;
+    margin-right: auto !important;
+    box-sizing: border-box !important;
+}
+
+/* Khusus untuk container, kita atur jarak luarnya */
+.container {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+}
+
+/* Agar Header kotak hijau warnanya pas dan sejajar */
+.app-header {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+}
+
+/* Pastikan form tanggal (control-card) mengikuti lebar container */
+.control-card {
+    width: 100% !important;
+}
