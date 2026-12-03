@@ -313,30 +313,50 @@ function cariRekamanVideo(meetingCode, topik) {
     panel.style.display = 'block';
     box.innerHTML = '<p>🔄 Mencari file video di Google Drive...</p>';
 
-    // Kita kirim TOPIK sebagai kata kunci pencarian
-    let kataPertama = topik.split(" ")[0]; // Mengambil kata "Evaluation" saja
-        fetch(FLASK_URL + '/api/cari-rekaman', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ topik: kataPertama })
+    // Kirim meetingCode (kode meet) karena ini yang paling akurat untuk dicari di Drive
+    fetch(FLASK_URL + '/api/cari-rekaman', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+            meeting_code: meetingCode, 
+            topik: topik,
+            keyword: meetingCode 
         })
+    })
     .then(res => res.json())
     .then(data => {
-        if (data.success && data.found) {
+        // 🔥 LOG UNTUK MELIHAT APA YANG DIKIRIM FLASK (Buka Inspect Element > Console)
+        console.log("Respon dari Flask/Server:", data);
+
+        // Antisipasi jika Flask membungkus data di dalam properti "data"
+        let hasil = data.data ? data.data : data;
+
+        // Cek secara paksa apakah ada array videos
+        let videos = hasil.videos || (hasil.data && hasil.data.videos);
+
+        if (videos && videos.length > 0) {
             let html = `<p style="margin-bottom: 15px;"><strong>Rekaman untuk:</strong> ${topik}</p>`;
-            data.videos.forEach(v => {
+            
+            videos.forEach(v => {
                 html += `
                     <div style="background: #F8F9FA; padding: 15px; border-radius: 8px; border-left: 4px solid var(--hijau-tosca); display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                        <div><p style="margin: 0;"><strong>${v.file_name}</strong></p><p style="margin: 0; font-size: 0.85rem; color: #666;">Ukuran: ${v.size_mb} MB</p></div>
+                        <div style="word-break: break-word; padding-right: 10px;">
+                            <p style="margin: 0;"><strong>${v.file_name}</strong></p>
+                            <p style="margin: 0; font-size: 0.85rem; color: #666;">Ukuran: ${v.size_mb} MB</p>
+                        </div>
                         <a href="${v.link}" target="_blank" class="btn-primary" style="padding: 8px 20px; font-size: 0.9rem; text-decoration: none; width: auto; white-space: nowrap;">▶️ Buka</a>
                     </div>`;
             });
             box.innerHTML = html;
         } else {
-            box.innerHTML = `<p><strong>Topik:</strong> ${topik}</p><p style="color:#DC2626; padding: 10px; background: #FEE2E2; border-radius: 5px;">❌ Rekaman belum tersedia atau nama file tidak mengandung kata "${topik}".</p>`;
+            // Jika benar-benar kosong
+            box.innerHTML = `<p><strong>Topik:</strong> ${topik}</p><p style="color:#DC2626; padding: 10px; background: #FEE2E2; border-radius: 5px;">❌ Gagal memuat rekaman.<br><small>Pesan server: ${JSON.stringify(hasil.message || "Kosong")}</small></p>`;
         }
     })
-    .catch(err => { box.innerHTML = '<p style="color:red;">Terjadi kesalahan jaringan.</p>'; });
+    .catch(err => { 
+        console.error("Error Jaringan:", err);
+        box.innerHTML = '<p style="color:red;">Terjadi kesalahan jaringan atau server Flask tidak merespons.</p>'; 
+    });
 }
 
 function tutupPanelRekaman() { document.getElementById('panel-rekaman').style.display = 'none'; }

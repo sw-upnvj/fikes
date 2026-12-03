@@ -574,3 +574,48 @@ table td { color: var(--hijau-gelap); font-size: 0.9rem; font-weight: 500; paddi
   .header-content h1 { font-size: 1rem; }
   .login-box { padding: 24px 16px !important; }
 }
+
+/* ============================================================
+   FIX KHUSUS IPHONE / IOS (ANTI LAYAR GESER & INPUT MELUBER)
+   ============================================================ */
+
+/* 1. Kunci layar agar tidak bisa digeser ke kanan/kiri secara tidak sengaja */
+html, body {
+  overflow-x: hidden !important;
+  width: 100% !important;
+  max-width: 100vw !important;
+}
+
+/* 2. Paksa input tanggal & jam agar tidak meluber keluar kotak di iOS */
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"] {
+  -webkit-appearance: none; /* Mematikan tampilan bawaan iOS yang aneh */
+  appearance: none;
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  /* Beri sedikit padding kanan-kiri agar teks tanggal tidak nempel di ujung */
+  padding: 12px 16px !important; 
+}
+
+/* 3. Pastikan semua kontainer tidak melebar melebihi layar HP */
+.container, 
+.page-section, 
+.control-card, 
+.form-group {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+/* 4. Perbaikan untuk Tab Menu di HP agar tidak mendorong layar (hanya scroll di dalam kotaknya) */
+@media (max-width: 600px) {
+  .tab-menu {
+    width: 100% !important;
+    max-width: 100vw !important;
+    box-sizing: border-box !important;
+  }
+}
