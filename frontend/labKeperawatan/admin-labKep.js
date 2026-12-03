@@ -137,7 +137,7 @@ async function bukaModalDetail(idTrx) {
     let itemsHtml = detail.map(d => {
       let labelStatus = "";
       let tombolAksi = "";
-       const namaBarang = (stokBHP.find(x => x.kode === d.kode)?.nama) || (stokINV.find(x => x.kode === d.kode)?.nama) || d.kode;
+       const namaBarang = d.nama || d.kode;
 
             if (d.catatan === "Ditolak") {
         labelStatus = `<span style="background:#FFEBEE; color:#C62828; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">❌ DITOLAK</span>`;
