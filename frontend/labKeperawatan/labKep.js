@@ -3,6 +3,7 @@ let masterBHP = [];
 let masterINV = [];
 let selectedLab = null;
 let cart = {};
+let masterDosen = [];
 let tambahCart = {};
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -30,6 +31,7 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("inTanggal").value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
 
   loadMasterBarang();
+  loadMasterDosen();
 
   document.getElementById("inTanggal").addEventListener("change", cekKetersediaanLab);
   document.getElementById("inJamMulai").addEventListener("change", cekKetersediaanLab);
@@ -49,13 +51,37 @@ function switchTab(tabId, btn) {
 function toggleProdiLainnya() {
   const select = document.getElementById("inProdi");
   const inputManual = document.getElementById("inProdiManual");
+  const inDosen = document.getElementById("inDosen");
+
   if (select.value === "Lainnya") {
     inputManual.style.display = "block";
     inputManual.required = true;
+    // Jika pilih Lainnya, buka kunci dosen agar bisa ketik manual
+    inDosen.readOnly = false;
+    inDosen.placeholder = "Ketik nama dosen...";
+    inDosen.style.backgroundColor = "#fff";
+    inDosen.style.cursor = "text";
+  } else if (select.value === "") {
+    inputManual.style.display = "none";
+    inputManual.required = false;
+    inputManual.value = "";
+    // Kunci kembali jika prodi kosong
+    inDosen.readOnly = true;
+    inDosen.value = "";
+    inDosen.placeholder = "Pilih Prodi terlebih dahulu...";
+    inDosen.style.backgroundColor = "#eee";
+    inDosen.style.cursor = "not-allowed";
   } else {
     inputManual.style.display = "none";
     inputManual.required = false;
     inputManual.value = "";
+    // Buka kunci jika prodi dipilih
+    inDosen.readOnly = false;
+    inDosen.placeholder = "Ketik atau pilih nama dosen";
+    inDosen.style.backgroundColor = "#fff";
+    inDosen.style.cursor = "text";
+    // Muat daftar dosennya
+    updateDatalistDosen();
   }
 }
 
@@ -570,4 +596,35 @@ async function simpanKehadiranDosen(idTrx) {
   } catch (err) {
     showToast("Gagal terhubung ke server.", "error");
   }
+}
+
+function alertPilihProdi() {
+  const inDosen = document.getElementById("inDosen");
+  if (inDosen.readOnly) {
+    alert("Silakan pilih Program Studi terlebih dahulu!");
+  }
+}
+
+async function loadMasterDosen() {
+  try {
+    const res = await fetch(`${LAB_API_URL}?action=getMasterDosen&id_token=${getToken()}`);
+    const result = await res.json();
+    if (result.success) masterDosen = result.data;
+  } catch (err) { console.error("Gagal load dosen", err); }
+}
+
+function updateDatalistDosen() {
+  const prodi = document.getElementById("inProdi").value;
+  const datalist = document.getElementById("listDosen");
+  datalist.innerHTML = ""; // Kosongkan dulu
+
+  if (!prodi || prodi === "Lainnya") return;
+
+  const filtered = masterDosen.filter(d => d.prodi.toLowerCase() === prodi.toLowerCase());
+  
+  filtered.forEach(d => {
+    const opt = document.createElement("option");
+    opt.value = d.nama;
+    datalist.appendChild(opt);
+  });
 }

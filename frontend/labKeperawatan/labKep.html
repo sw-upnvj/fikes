@@ -54,11 +54,13 @@
         <button class="tab-btn" onclick="switchTab('tabRiwayat', this)">📋 Daftar Peminjaman Saya</button>
       </div>
 
-      <!-- TAB 1: FORM PEMINJAMAN -->
+            <!-- TAB 1: FORM PEMINJAMAN -->
       <div id="tabPesan" class="tab-content" style="display: block;">
         
         <section class="control-card">
           <h2 class="section-title" style="margin-bottom: 16px;">1. Informasi Kegiatan</h2>
+          
+          <!-- Baris 1: Nama PJ & No HP -->
           <div class="form-row">
             <div class="form-group half">
               <label>Nama Penanggung Jawab *</label>
@@ -69,10 +71,13 @@
               <input type="tel" id="inNoHP" placeholder="08123456789">
             </div>
           </div>
+
+          <!-- Baris 2: Nama Dosen & Prodi -->
           <div class="form-row">
             <div class="form-group half">
               <label>Nama Dosen *</label>
-              <input type="text" id="inDosen" placeholder="Nama dosen pengampu">
+              <input type="text" id="inDosen" list="listDosen" placeholder="Pilih Prodi terlebih dahulu..." readonly onclick="alertPilihProdi()" style="background-color: #eee; cursor: not-allowed;">
+              <datalist id="listDosen"></datalist>
             </div>
             <div class="form-group half">
               <label>Program Studi *</label>
@@ -84,28 +89,17 @@
                 <option value="S2 Keperawatan">S2 Keperawatan</option>
                 <option value="Lainnya">Lainnya (Isi Manual)</option>
               </select>
-              <!-- Input manual jika pilih Lainnya -->
               <input type="text" id="inProdiManual" placeholder="Ketik prodi Anda..." style="display: none; margin-top: 8px;">
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group half">
-              <label>Mata Kuliah *</label>
-              <input type="text" id="inMatkul" placeholder="Contoh: Keperawatan Dasar">
-            </div>
-            <div class="form-group half">
-              <label>Semester *</label>
-              <select id="inSemester">
-                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
-                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
-                <option value="7">7</option><option value="8">8</option>
-              </select>
-            </div>
-          </div>
+
+          <!-- Baris 3: Prosedur -->
           <div class="form-group">
             <label>Prosedur Praktikum *</label>
             <textarea id="inProsedur" rows="2" placeholder="Jelaskan singkat prosedur praktikum..."></textarea>
           </div>
+
+          <!-- Baris 4: Jenis Kegiatan & Tanggal -->
           <div class="form-row">
             <div class="form-group half">
               <label>Jenis Kegiatan *</label>
@@ -117,12 +111,13 @@
                 <option value="Matra">Matra</option>
               </select>
             </div>
- 
             <div class="form-group half">
               <label>Tanggal Kegiatan *</label>
               <input type="date" id="inTanggal">
             </div>
           </div>
+
+          <!-- Baris 5: Jam Mulai & Jam Selesai -->
           <div class="form-row">
             <div class="form-group half">
               <label>Jam Mulai *</label>
@@ -140,7 +135,7 @@
           <div id="labGrid" class="lab-grid"></div>
         </section>
 
-                <section class="control-card">
+        <section class="control-card">
           <h2 class="section-title" style="margin-bottom: 16px;">3. Pilih Barang</h2>
           
           <!-- BHP -->
