@@ -48,13 +48,13 @@
     </header>
 
     <main class="container">
-      <!-- MENU 1 BARIS -->
+      <!-- MENU NAVIGASI TAB -->
       <div class="tab-menu">
         <button class="tab-btn active" onclick="switchTab('tabPesan', this)">📝 Ajukan Peminjaman</button>
         <button class="tab-btn" onclick="switchTab('tabRiwayat', this)">📋 Daftar Peminjaman Saya</button>
       </div>
 
-            <!-- TAB 1: FORM PEMINJAMAN -->
+      <!-- TAB 1: FORM PEMINJAMAN -->
       <div id="tabPesan" class="tab-content" style="display: block;">
         
         <section class="control-card">
@@ -71,7 +71,7 @@
             </div>
           </div>
 
-          <!-- Baris 2: Program Studi (Kiri) & Nama Dosen (Kanan) -->
+          <!-- Baris 2: Program Studi & Nama Dosen -->
           <div class="form-row">
             <div class="form-group half">
               <label>Program Studi *</label>
@@ -95,6 +95,21 @@
           <div class="form-group">
             <label>Prosedur Praktikum *</label>
             <textarea id="inProsedur" rows="2" placeholder="Jelaskan singkat prosedur praktikum..."></textarea>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group half">
+              <label>Mata Kuliah *</label>
+              <input type="text" id="inMatkul" placeholder="Contoh: Keperawatan Dasar">
+            </div>
+            <div class="form-group half">
+              <label>Semester *</label>
+              <select id="inSemester">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                <option value="4">4</option><option value="5">5</option><option value="6">6</option>
+                <option value="7">7</option><option value="8">8</option>
+              </select>
+            </div>
           </div>
 
           <div class="form-row">
@@ -192,7 +207,7 @@
     </div>
   </div>
 
-    <!-- MODAL KONFIRMASI PENGEMBALIAN -->
+  <!-- MODAL KONFIRMASI PENGEMBALIAN -->
   <div id="modalKembalikan" class="modal-overlay">
     <div class="modal-content">
       <h2 class="modal-title">Konfirmasi Pengembalian</h2>

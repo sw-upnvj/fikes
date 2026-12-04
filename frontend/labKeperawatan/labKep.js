@@ -27,8 +27,11 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
   document.getElementById("inNamaPJ").value = currentUser.name;
 
-  const today = new Date();
-  document.getElementById("inTanggal").value = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+   const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  
+  document.getElementById("inTanggal").value = todayStr;
+  document.getElementById("inTanggal").min = todayStr; // <--- INI MENGUNCI TANGGAL LAMPAU
 
   loadMasterBarang();
   loadMasterDosen();
@@ -155,6 +158,13 @@ async function cekKetersediaanLab() {
   const jamSelesai = document.getElementById("inJamSelesai").value;
   const grid = document.getElementById("labGrid");
   if (!tanggal || !jamMulai || !jamSelesai) return;
+    selectedLab = null; // Reset pilihan lab saat ganti jadwal
+
+    if (isWeekend(tanggal)) {
+      selectedLab = null;
+    grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #C62828; font-weight: bold; background: #FFEBEE; padding: 16px; border-radius: 8px;">⚠️ Lab tutup pada hari Sabtu & Minggu. Silakan pilih hari Senin - Jumat.</p>`;
+    return;
+  }
 
   grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #999;">Memeriksa jadwal lab...</p>`;
   try {
@@ -188,6 +198,16 @@ async function submitPeminjaman() {
   const noHP = document.getElementById("inNoHP").value.trim();
   const dosen = document.getElementById("inDosen").value.trim();
   const tanggal = document.getElementById("inTanggal").value;
+  const today = new Date();
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+  if (tanggal < todayStr) {
+    showToast("Tidak bisa memesan untuk tanggal yang sudah lewat.", "error");
+    return;
+  }
+  if (isWeekend(tanggal)) {
+    showToast("Lab tutup pada hari Sabtu & Minggu.", "error");
+    return;
+  }
   const jamMulai = document.getElementById("inJamMulai").value;
   const jamSelesai = document.getElementById("inJamSelesai").value;
   
@@ -261,15 +281,17 @@ async function loadTransaksiSaya() {
     const list = result.data;
     if (list.length === 0) { container.innerHTML = "<p style='text-align:center; color:#999;'>Belum ada transaksi.</p>"; return; }
 
-    container.innerHTML = list.map(t => `
-      <div style="border: 1px solid var(--abu-kotak); border-radius: 8px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        container.innerHTML = list.map(t => `
+      <div style="border: 1px solid var(--abu-kotak); border-radius: 8px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; transition: background 0.2s;" onmouseover="this.style.background='#f9f9f9'" onmouseout="this.style.background='white'">
         <div>
           <h4 style="color: var(--hijau-gelap); text-transform: capitalize;">${t.matakuliah} <span class="badge-status status-${t.status}">${t.status.replace(/_/g,' ')}</span></h4>
-          <p style="font-size: 0.8rem; color: #666; margin-top: 4px;">
-            ${t.idTrx} | ${t.lab} | ${formatTanggal(t.tanggalKegiatan)} (${formatJam(t.jamMulai)} - ${formatJam(t.jamSelesai)})
+          <p style="font-size: 0.85rem; color: #666; margin-top: 4px;">
+            <strong>PJ:</strong> ${t.namaPJ} | <strong>Dosen:</strong> ${t.namaDosen} <br>
+            <strong>Lab:</strong> ${t.lab} | ${formatTanggal(t.tanggalKegiatan)} (${formatJam(t.jamMulai)} - ${formatJam(t.jamSelesai)}) <br>
+            <small style="color: #999; font-size: 0.75rem;">ID: ${t.idTrx}</small>
           </p>
         </div>
-        <div style="display:flex; gap: 8px;">
+        <div style="display:flex; gap: 8px; flex-wrap: wrap;">
           <button onclick="lihatDetail('${t.idTrx}')" class="btn-lab-aksi outline">Lihat Detail</button>
           ${renderTombolAksi(t)}
         </div>
@@ -627,4 +649,10 @@ function updateDatalistDosen() {
     opt.value = d.nama;
     datalist.appendChild(opt);
   });
+}
+
+function isWeekend(dateString) {
+  // 0 = Minggu, 6 = Sabtu
+  const day = new Date(dateString + "T00:00:00").getDay();
+  return day === 0 || day === 6; 
 }
