@@ -60,7 +60,6 @@
         <section class="control-card">
           <h2 class="section-title" style="margin-bottom: 16px;">1. Informasi Kegiatan</h2>
           
-          <!-- Baris 1: Nama PJ & No HP -->
           <div class="form-row">
             <div class="form-group half">
               <label>Nama Penanggung Jawab *</label>
@@ -72,13 +71,8 @@
             </div>
           </div>
 
-          <!-- Baris 2: Nama Dosen & Prodi -->
+          <!-- Baris 2: Program Studi (Kiri) & Nama Dosen (Kanan) -->
           <div class="form-row">
-            <div class="form-group half">
-              <label>Nama Dosen *</label>
-              <input type="text" id="inDosen" list="listDosen" placeholder="Pilih Prodi terlebih dahulu..." readonly onclick="alertPilihProdi()" style="background-color: #eee; cursor: not-allowed;">
-              <datalist id="listDosen"></datalist>
-            </div>
             <div class="form-group half">
               <label>Program Studi *</label>
               <select id="inProdi" onchange="toggleProdiLainnya()">
@@ -91,15 +85,18 @@
               </select>
               <input type="text" id="inProdiManual" placeholder="Ketik prodi Anda..." style="display: none; margin-top: 8px;">
             </div>
+            <div class="form-group half">
+              <label>Nama Dosen *</label>
+              <input type="text" id="inDosen" list="listDosen" placeholder="Pilih Prodi terlebih dahulu..." readonly onclick="alertPilihProdi()" style="background-color: #eee; cursor: not-allowed;">
+              <datalist id="listDosen"></datalist>
+            </div>
           </div>
 
-          <!-- Baris 3: Prosedur -->
           <div class="form-group">
             <label>Prosedur Praktikum *</label>
             <textarea id="inProsedur" rows="2" placeholder="Jelaskan singkat prosedur praktikum..."></textarea>
           </div>
 
-          <!-- Baris 4: Jenis Kegiatan & Tanggal -->
           <div class="form-row">
             <div class="form-group half">
               <label>Jenis Kegiatan *</label>
@@ -117,7 +114,6 @@
             </div>
           </div>
 
-          <!-- Baris 5: Jam Mulai & Jam Selesai -->
           <div class="form-row">
             <div class="form-group half">
               <label>Jam Mulai *</label>
@@ -138,12 +134,10 @@
         <section class="control-card">
           <h2 class="section-title" style="margin-bottom: 16px;">3. Pilih Barang</h2>
           
-          <!-- BHP -->
           <h3 style="font-size: 1rem; margin-bottom: 8px; color: var(--hijau-tosca);">🧪 Barang Habis Pakai (BHP)</h3>
           <input type="text" id="searchBHP" onkeyup="filterBarang('BHP')" placeholder="🔍 Cari nama atau kode BHP..." style="width: 100%; padding: 10px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom: 10px;">
           <div id="listBHP" class="barang-list"></div>
           
-          <!-- INVENTARIS -->
           <h3 style="font-size: 1rem; margin: 24px 0 8px 0; color: var(--hijau-tosca);">🔬 Barang Inventaris</h3>
           <input type="text" id="searchINV" onkeyup="filterBarang('INV')" placeholder="🔍 Cari nama atau kode Inventaris..." style="width: 100%; padding: 10px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom: 10px;">
           <div id="listInventaris" class="barang-list"></div>
