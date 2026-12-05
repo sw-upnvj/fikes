@@ -215,7 +215,6 @@
             <h2 class="section-title" style="margin:0;">Ketersediaan Barang</h2>
             <button onclick="loadStokBarang()" class="btn-quick" style="padding:8px 16px; flex:none;">🔄 Refresh</button>
           </div>
-          <button onclick="bukaModalRekapBHP()" class="btn-quick" style="padding:8px 16px; flex:none; background:var(--emas); color:white; border-color:var(--emas);">📊 Rekap BHP</button>
 
           <div id="stokSummary" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:20px;"></div>
 
@@ -465,24 +464,6 @@
     </div>
   </div>
 
-    <!-- MODAL REKAP BHP -->
-  <div id="modalRekapBHP" class="modal-overlay">
-    <div class="modal-content" style="max-width: 700px;">
-      <h2 class="modal-title">Rekap Penggunaan BHP</h2>
-      <p class="modal-subtitle">Total barang habis pakai dalam periode tertentu</p>
-
-      <div class="form-row" style="background: var(--krem); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
-        <div class="form-group half" style="margin-bottom: 0;">
-          <label>Dari Tanggal</label>
-          <input type="date" id="rekapStartDate">
-        </div>
-        <div class="form-group half" style="margin-bottom: 0;">
-          <label>Sampai Tanggal</label>
-          <input type="date" id="rekapEndDate">
-        </div>
-      </div>
-      
-      <button onclick="prosesRekapBHP()" class="btn-submit" style="margin-bottom: 16px;">🔍 Tampilkan Rekap</button>
 
       <div id="areaRekapBHP" style="display: none;">
         <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
@@ -496,12 +477,6 @@
           <tbody id="bodyRekapBHP"></tbody>
         </table>
       </div>
-
-      <div class="modal-actions" style="margin-top: 24px;">
-        <button onclick="document.getElementById('modalRekapBHP').style.display='none'" class="btn-cancel">Tutup</button>
-      </div>
-    </div>
-  </div>
 
   <!-- MODAL AKSI / DETAIL -->
   <div id="modalAksi" class="modal-overlay">
