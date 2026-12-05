@@ -652,3 +652,17 @@ input[type="datetime-local"] {
 .control-card {
     width: 100% !important;
 }
+
+@media print {
+  body * { visibility: hidden; }
+  #areaCetakPraktikum, #areaCetakPraktikum *,
+  #areaCetakBHP, #areaCetakBHP *,
+  #areaCetakINV, #areaCetakINV * { visibility: visible; }
+  .no-print { display: none !important; }
+  
+  /* Pastikan posisi tabel pas di atas kertas */
+  #areaCetakPraktikum, #areaCetakBHP, #areaCetakINV {
+    position: absolute;
+    left: 0; top: 0; width: 100%;
+  }
+}

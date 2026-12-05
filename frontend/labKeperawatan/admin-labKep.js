@@ -2,7 +2,7 @@ let currentUser = null;
 let allData = [];
 let aksiSaatIni = null;
 let statusBarangSementara = {};
-let laporanModeAktif = 'tabel';
+let jenisLaporanAktif = null;
 let dataLaporanCache = []; // Menyimpan data dari API
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -29,7 +29,19 @@ function switchTab(tabId, btn) {
   btn.classList.add('active');
   if (tabId === 'tabProses') loadSemua();
   if (tabId === 'tabBarang') loadStokBarang();
-  if (tabId === 'tabLaporan') inisialisasiLaporan();  // <-- BARU
+    if (tabId === 'tabLaporan') {
+    const today = new Date();
+    const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
+    
+    // Format tanggal ke YYYY-MM-DD (Waktu Lokal)
+    const tzoffset = (new Date()).getTimezoneOffset() * 60000;
+    const todayStr = (new Date(Date.now() - tzoffset)).toISOString().split('T')[0];
+    const firstDayStr = (new Date(firstDay.getTime() - tzoffset)).toISOString().split('T')[0];
+    
+    document.getElementById("laporanStartDate").value = firstDayStr;
+    document.getElementById("laporanEndDate").value = todayStr;
+    validasiFormLaporan();
+  }
 }
 
 async function loadSemua() {
@@ -584,70 +596,54 @@ async function submitUpdateStok() {
 // ==========================================
 // FITUR LAPORAN (TABEL & PEMETAAN)
 // ==========================================
-function inisialisasiLaporan() {
-  const today = new Date();
-  const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
-  
-  document.getElementById("laporanStartDate").value = firstDay.toISOString().split('T')[0];
-  document.getElementById("laporanEndDate").value = today.toISOString().split('T')[0];
-}
 
 async function tampilkanLaporan() {
   const startDate = document.getElementById("laporanStartDate").value;
   const endDate = document.getElementById("laporanEndDate").value;
   
-  if (!startDate || !endDate) {
-    showToast("Pilih tanggal mulai dan selesai.", "error");
-    return;
-  }
+  if (!startDate || !endDate) { showToast("Pilih tanggal mulai dan selesai.", "error"); return; }
 
   const btn = document.querySelector('#tabLaporan .btn-submit');
   const originalText = btn.innerText;
   btn.innerText = "Memuat..."; btn.disabled = true;
 
   try {
-    const res = await fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
-    const result = await res.json();
+    // Ambil data Jadwal dan Data Barang sekaligus
+    const [resJadwal, resBarang] = await Promise.all([
+      fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`),
+      fetch(`${LAB_API_URL}?action=getLaporanPenggunaan&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`)
+    ]);
     
-    if (!result.success) throw new Error(result.message);
+    const resultJadwal = await resJadwal.json();
+    if (!resultJadwal.success) throw new Error(resultJadwal.message);
+    dataLaporanCache = resultJadwal.data; // Untuk Pemetaan
 
-    const data = result.data;
-    dataLaporanCache = data; // Simpan ke cache untuk pemetaan
-    
-    // Update Info Kop Surat
+    const resultBarang = await resBarang.json();
+    if (!resultBarang.success) throw new Error(resultBarang.message);
+
+    // 1. Render Jadwal
+    const tbody = document.getElementById("bodyLaporan");
     const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
     document.getElementById("laporanBulan").innerText = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
     document.getElementById("laporanTA").innerText = new Date(startDate).getFullYear() + "/" + (new Date(startDate).getFullYear() + 1);
 
-    // Render Tabel Biasa
-    const tbody = document.getElementById("bodyLaporan");
-    if (data.length === 0) {
+    if (resultJadwal.data.length === 0) {
       tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Tidak ada jadwal praktikum pada rentang tanggal ini.</td></tr>`;
     } else {
-      tbody.innerHTML = data.map((t, index) => {
+      tbody.innerHTML = resultJadwal.data.map((t, index) => {
         const dateObj = new Date(t.tanggalKegiatan);
         const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long' });
         const tgl = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-        const waktu = `${hari}, ${tgl} (${t.jamMulai} - ${t.jamSelesai})`;
-        const prodiLengkap = `${t.prodi} Smtr ${t.semester}`;
-
-        return `
-          <tr>
-            <td style="text-align:center;">${index + 1}.</td>
-            <td>${waktu}</td>
-            <td>${prodiLengkap}</td>
-            <td>${t.namaDosen}</td>
-            <td>${t.matakuliah}</td>
-            <td>${t.prosedur}</td>
-            <td>${t.lab}</td>
-          </tr>
-        `;
+        return `<tr><td style="text-align:center;">${index + 1}.</td><td>${hari}, ${tgl} (${t.jamMulai} - ${t.jamSelesai})</td><td>${t.prodi} Smtr ${t.semester}</td><td>${t.namaDosen}</td><td>${t.matakuliah}</td><td>${t.prosedur}</td><td>${t.lab}</td></tr>`;
       }).join("");
     }
 
-    document.getElementById("areaCetakLaporan").style.display = "block";
-    document.getElementById("btnCetak").style.display = "block";
+    // 2. Render Barang
+    renderBarangTable(resultBarang.data, startDate, endDate);
+
+    // Tampilkan area yang sesuai
+    switchLaporanMode(laporanModeAktif);
 
   } catch (err) {
     showToast("Gagal memuat laporan: " + err.message, "error");
@@ -656,101 +652,7 @@ async function tampilkanLaporan() {
   }
 }
 
-function switchLaporanMode(mode) {
-  laporanModeAktif = mode;
-  document.getElementById("btnModeTabel").classList.toggle("active", mode === 'tabel');
-  document.getElementById("btnModePemetaan").classList.toggle("active", mode === 'pemetaan');
-  
-  if (mode === 'tabel') {
-    document.getElementById("areaCetakLaporan").style.display = "block";
-    document.getElementById("btnCetak").style.display = "block";
-    document.getElementById("areaPemetaan").style.display = "none";
-  } else {
-    document.getElementById("areaCetakLaporan").style.display = "none";
-    document.getElementById("btnCetak").style.display = "block";
-    document.getElementById("areaPemetaan").style.display = "block";
-    renderMatrixPemetaan(); 
-  }
-}
 
-function renderMatrixPemetaan() {
-  const startDateStr = document.getElementById("laporanStartDate").value;
-  const endDateStr = document.getElementById("laporanEndDate").value;
-  if (!startDateStr || !endDateStr) return;
-
-  const listLab = [
-    "Lab Keperawatan Dasar", "Lab Keperawatan Gawat Darurat", "Lab Keperawatan Anak",
-    "Lab Keperawatan Maternitas", "Lab Keperawatan Jiwa", "Lab Keperawatan Komunitas"
-  ];
-
-  const listJam = [
-    "08.00-09.00", "09.00-10.00", "10.00-11.00", "11.00-12.00", "12.00-13.00", 
-    "13.00-14.00", "14.00-15.00", "15.00-16.00", "16.00-17.00", "17.00-18.00"
-  ];
-
-  let currDate = new Date(startDateStr);
-  const endDate = new Date(endDateStr);
-  let datesToRender = [];
-
-  while (currDate <= endDate) {
-    const y = currDate.getFullYear();
-    const m = String(currDate.getMonth() + 1).padStart(2, '0');
-    const d = String(currDate.getDate()).padStart(2, '0');
-    datesToRender.push(`${y}-${m}-${d}`);
-    currDate.setDate(currDate.getDate() + 1);
-  }
-
-  const container = document.getElementById("matrixContainer");
-  let html = "";
-
-  datesToRender.forEach(tglStr => {
-    const dataHariIni = dataLaporanCache.filter(t => t.tanggalKegiatan === tglStr);
-    const dateObj = new Date(tglStr);
-    const hari = dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-
-    html += `<table class="matrix-table">`;
-    html += `<thead>`;
-    html += `<tr><th colspan="${listLab.length + 1}" class="matrix-day-title">HARI/TANGGAL: ${hari}</th></tr>`;
-    html += `<tr><th width="8%">Jam</th>`;
-    listLab.forEach(lab => { html += `<th>${lab.replace("Lab Keperawatan ", "")}</th>`; });
-    html += `</tr></thead><tbody>`;
-
-    listJam.forEach(slotJam => {
-      html += `<tr>`;
-      html += `<td style="text-align:center; font-weight:bold;">${slotJam}</td>`;
-      
-      listLab.forEach(lab => {
-        const jadwalBentrok = dataHariIni.filter(t => {
-          if (t.lab !== lab) return false;
-          const startHour = parseInt(t.jamMulai.substring(0, 2));
-          const slotStartHour = parseInt(slotJam.substring(0, 2));
-          return startHour === slotStartHour;
-        });
-
-        html += `<td>`;
-        if (jadwalBentrok.length > 0) {
-          jadwalBentrok.forEach(j => {
-            html += `
-              <div style="margin-bottom: 4px; border-bottom: 1px dashed #ccc; padding-bottom: 2px;">
-                <strong>${j.jamMulai}-${j.jamSelesai}</strong><br>
-                ${j.prodi} Smtr ${j.semester}<br>
-                <span style="font-style:italic;">${j.matakuliah}</span><br>
-                PJ: ${j.namaPJ}<br>
-                Dosen: ${j.namaDosen}
-              </div>
-            `;
-          });
-        }
-        html += `</td>`;
-      });
-      html += `</tr>`;
-    });
-
-    html += `</tbody></table><br>`;
-  });
-
-  container.innerHTML = html || "<p style='text-align:center;'>Tidak ada jadwal pada rentang tanggal ini.</p>";
-}
 
 // ==========================================
 // FITUR TAMBAH BARANG BARU
@@ -819,6 +721,176 @@ async function submitTambahBarangBaru() {
     }
   } catch (err) {
     showToast("Gagal terhubung ke server.", "error");
+  } finally {
+    btn.innerText = originalText; btn.disabled = false;
+  }
+}
+
+function renderBarangTable(data, startDate, endDate) {
+  const tbody = document.getElementById("bodyLaporanBarang");
+  const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  document.getElementById("laporanBulanBarang").innerText = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
+
+  let totalBHP = 0, totalINV = 0;
+  
+  if (data.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;">Tidak ada penggunaan barang pada periode ini.</td></tr>`;
+  } else {
+    // Mengelompokkan barang berdasarkan Tiket (1 Praktek)
+    const grouped = {};
+    data.forEach(d => {
+      if (d.jenis === 'BHP') totalBHP += d.jumlah;
+      else totalINV += d.jumlah;
+      
+      if (!grouped[d.idTrx]) grouped[d.idTrx] = { ...d, items: [] };
+      grouped[d.idTrx].items.push(d);
+    });
+
+    const sortedKeys = Object.keys(grouped).sort((a, b) => new Date(grouped[a].tanggal) - new Date(grouped[b].tanggal));
+
+    tbody.innerHTML = sortedKeys.map((key, idx) => {
+      const g = grouped[key];
+      const dateObj = new Date(g.tanggal);
+      const tglStr = dateObj.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+      
+      const itemsHtml = g.items.map(it => `<li>${it.nama} <b>(${it.jenis})</b> — ${it.jumlah}</li>`).join("");
+      
+      return `<tr>
+        <td style="text-align:center;">${idx + 1}.</td>
+        <td>${tglStr}</td>
+        <td><strong>${g.lab}</strong><br><small>${g.matkul}</small></td>
+        <td>${g.pj}<br><small>${g.dosen}</small></td>
+        <td><ul style="margin-left: 16px; padding: 0; font-size:0.85rem;">${itemsHtml}</ul></td>
+      </tr>`;
+    }).join("");
+  }
+  
+  document.getElementById("totalBHP").innerText = totalBHP;
+  document.getElementById("totalINV").innerText = totalINV;
+}
+
+
+// ==========================================
+// LOGIKA LAPORAN BARU
+// ==========================================
+function validasiFormLaporan() {
+  const start = document.getElementById("laporanStartDate").value;
+  const end = document.getElementById("laporanEndDate").value;
+  const info = document.getElementById("infoPilihJenis");
+  
+  const btnPraktikum = document.getElementById("btnJnsPraktikum");
+  const btnBHP = document.getElementById("btnJnsBHP");
+  const btnINV = document.getElementById("btnJnsINV");
+
+  if (start && end) {
+    btnPraktikum.disabled = false;
+    btnBHP.disabled = false;
+    btnINV.disabled = false;
+    info.style.display = "none";
+  } else {
+    btnPraktikum.disabled = true;
+    btnBHP.disabled = true;
+    btnINV.disabled = true;
+    info.style.display = "block";
+  }
+}
+
+function pilihJenisLaporan(jenis) {
+  jenisLaporanAktif = jenis;
+  
+  // Reset warna tombol
+  ['Praktikum', 'BHP', 'INV'].forEach(j => {
+    const btn = document.getElementById(`btnJns${j}`);
+    btn.style.background = "white";
+    btn.style.color = "var(--hijau-gelap)";
+    btn.style.borderColor = "var(--abu-kotak)";
+    btn.style.fontWeight = "600";
+  });
+
+  // Warnai tombol yang dipilih
+  const activeBtn = document.getElementById(`btnJns${jenis === 'praktikum' ? 'Praktikum' : jenis === 'bhp' ? 'BHP' : 'INV'}`);
+  activeBtn.style.background = "var(--hijau-tosca)";
+  activeBtn.style.color = "white";
+  activeBtn.style.borderColor = "var(--hijau-tosca)";
+
+  // Aktifkan tombol Tampilkan
+  const btnTampil = document.getElementById("btnTampilkanLaporan");
+  btnTampil.disabled = false;
+  btnTampil.style.opacity = "1";
+
+  // Sembunyikan tombol cetak & area cetak jika ganti jenis
+  document.getElementById("btnCetak").style.display = "none";
+  document.getElementById("areaCetakPraktikum").style.display = "none";
+  document.getElementById("areaCetakBHP").style.display = "none";
+  document.getElementById("areaCetakINV").style.display = "none";
+}
+
+async function tampilkanLaporanBaru() {
+  const startDate = document.getElementById("laporanStartDate").value;
+  const endDate = document.getElementById("laporanEndDate").value;
+  
+  if (!startDate || !endDate || !jenisLaporanAktif) {
+    showToast("Lengkapi tanggal dan pilih jenis laporan.", "error");
+    return;
+  }
+
+  const btn = document.getElementById("btnTampilkanLaporan");
+  const originalText = btn.innerText;
+  btn.innerText = "Memuat..."; btn.disabled = true;
+
+  const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+  const periodeStr = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
+
+  try {
+    if (jenisLaporanAktif === 'praktikum') {
+      const res = await fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+      const result = await res.json();
+      if (!result.success) throw new Error(result.message);
+
+      document.getElementById("laporanBulanPraktikum").innerText = periodeStr;
+      const tbody = document.getElementById("bodyLaporanPraktikum");
+      
+      if (result.data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Tidak ada jadwal praktikum pada periode ini.</td></tr>`;
+      } else {
+        tbody.innerHTML = result.data.map((t, index) => {
+          const dateObj = new Date(t.tanggalKegiatan);
+          return `<tr><td style="text-align:center;">${index + 1}.</td><td>${dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${t.jamMulai} - ${t.jamSelesai})</td><td>${t.prodi} Smtr ${t.semester}</td><td>${t.namaDosen}</td><td>${t.matakuliah}</td><td>${t.prosedur}</td><td>${t.lab}</td></tr>`;
+        }).join("");
+      }
+      document.getElementById("areaCetakPraktikum").style.display = "block";
+    } 
+    else if (jenisLaporanAktif === 'bhp' || jenisLaporanAktif === 'inv') {
+      const res = await fetch(`${LAB_API_URL}?action=getRekapBarang&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+      const result = await res.json();
+      if (!result.success) throw new Error(result.message);
+
+      const data = jenisLaporanAktif === 'bhp' ? result.data.bhp : result.data.inv;
+      const tbody = document.getElementById(jenisLaporanAktif === 'bhp' ? "bodyLaporanBHP" : "bodyLaporanINV");
+      document.getElementById(jenisLaporanAktif === 'bhp' ? "laporanBulanBHP" : "laporanBulanINV").innerText = periodeStr;
+
+      if (data.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;">Tidak ada data penggunaan pada periode ini.</td></tr>`;
+      } else {
+        tbody.innerHTML = data.map((item, index) => `
+          <tr>
+            <td style="text-align:center;">${index + 1}.</td>
+            <td>${item.nama}</td>
+            <td style="text-align:center; font-weight:bold;">${item.total}</td>
+            <td>${item.satuan}</td>
+          </tr>
+        `).join("");
+      }
+      document.getElementById(jenisLaporanAktif === 'bhp' ? "areaCetakBHP" : "areaCetakINV").style.display = "block";
+    }
+    
+    // Tampilkan tombol cetak
+    document.getElementById("btnCetak").style.display = "block";
+
+  } catch (err) {
+    showToast("Gagal memuat laporan: " + err.message, "error");
   } finally {
     btn.innerText = originalText; btn.disabled = false;
   }

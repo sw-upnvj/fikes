@@ -215,6 +215,7 @@
             <h2 class="section-title" style="margin:0;">Ketersediaan Barang</h2>
             <button onclick="loadStokBarang()" class="btn-quick" style="padding:8px 16px; flex:none;">🔄 Refresh</button>
           </div>
+          <button onclick="bukaModalRekapBHP()" class="btn-quick" style="padding:8px 16px; flex:none; background:var(--emas); color:white; border-color:var(--emas);">📊 Rekap BHP</button>
 
           <div id="stokSummary" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; margin-bottom:20px;"></div>
 
@@ -240,26 +241,75 @@
         
         <!-- KONTROL FILTER -->
         <div class="control-card no-print">
-          <h2 class="section-title" style="margin-bottom: 16px;">Cetak Laporan Praktikum</h2>
+          <h2 class="section-title" style="margin-bottom: 16px;">Lihat Laporan</h2>
           
-          <div class="no-print" style="display: flex; gap: 10px; margin-bottom: 16px;">
-            <button onclick="switchLaporanMode('tabel')" id="btnModeTabel" class="btn-quick active" style="flex: 1;">📄 Tabel Laporan Biasa</button>
-            <button onclick="switchLaporanMode('pemetaan')" id="btnModePemetaan" class="btn-quick" style="flex: 1;">🗓️ Pemetaan Lab (Landscape)</button>
-          </div>
-
-          <div class="form-row">
+          <div class="form-row" style="margin-bottom: 16px;">
             <div class="form-group half">
               <label>Dari Tanggal</label>
-              <input type="date" id="laporanStartDate">
+              <input type="date" id="laporanStartDate" onchange="validasiFormLaporan()">
             </div>
             <div class="form-group half">
               <label>Sampai Tanggal</label>
-              <input type="date" id="laporanEndDate">
+              <input type="date" id="laporanEndDate" onchange="validasiFormLaporan()">
             </div>
           </div>
-          <button onclick="tampilkanLaporan()" class="btn-submit" style="margin-top: 10px;">🔍 Tampilkan Laporan</button>
-          <button onclick="window.print()" id="btnCetak" class="btn-primary" style="margin-top: 10px; display: none; background: var(--emas);">🖨️ Cetak / Simpan PDF</button>
+
+          <div class="form-group">
+            <label>Pilih Jenis Laporan *</label>
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px;">
+              <button id="btnJnsPraktikum" onclick="pilihJenisLaporan('praktikum')" class="btn-quick" disabled style="padding: 16px 10px; font-size: 0.9rem;">📄 Laporan Praktikum</button>
+              <button id="btnJnsBHP" onclick="pilihJenisLaporan('bhp')" class="btn-quick" disabled style="padding: 16px 10px; font-size: 0.9rem;">🧪 Laporan BHP</button>
+              <button id="btnJnsINV" onclick="pilihJenisLaporan('inv')" class="btn-quick" disabled style="padding: 16px 10px; font-size: 0.9rem;">🔬 Laporan Inventaris</button>
+            </div>
+            <small id="infoPilihJenis" style="color: #c0392b; display: none; margin-top: 8px; font-weight: bold;">⚠️ Isi tanggal terlebih dahulu untuk memilih jenis laporan.</small>
+          </div>
+
+          <div style="display: flex; gap: 10px; margin-top: 24px;">
+            <button id="btnTampilkanLaporan" onclick="tampilkanLaporanBaru()" class="btn-submit" disabled style="opacity: 0.5;">🔍 Tampilkan Laporan</button>
+            <button id="btnCetak" onclick="window.print()" class="btn-primary" style="display: none; background: var(--emas); width: 50%;">🖨️ Cetak / Simpan PDF</button>
+          </div>
         </div>
+
+        <!-- AREA CETAK: LAPORAN PRAKTIKUM -->
+        <div id="areaCetakPraktikum" class="control-card" style="display: none; background: white; color: black;">
+          <div class="kop-surat">
+            <h2>Laporan Praktik Laboratorium</h2>
+            <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
+            <p style="margin-top: 15px; font-weight: bold; text-align: left;">Periode: <span id="laporanBulanPraktikum">-</span></p>
+          </div>
+          <table class="tabel-laporan">
+            <thead><tr><th width="5%">No</th><th width="20%">Hari/Tanggal/Jam</th><th width="15%">Program Studi</th><th width="15%">Nama Dosen</th><th width="15%">Mata Kuliah</th><th width="20%">Prosedur</th><th width="10%">Ruangan</th></tr></thead>
+            <tbody id="bodyLaporanPraktikum"></tbody>
+          </table>
+        </div>
+
+        <!-- AREA CETAK: LAPORAN BHP -->
+        <div id="areaCetakBHP" class="control-card" style="display: none; background: white; color: black;">
+          <div class="kop-surat">
+            <h2>Laporan Pemakaian BHP</h2>
+            <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
+            <p style="margin-top: 15px; font-weight: bold; text-align: left;">Periode: <span id="laporanBulanBHP">-</span></p>
+          </div>
+          <table class="tabel-laporan">
+            <thead><tr><th width="10%">No</th><th width="50%">Nama Barang BHP</th><th width="20%">Total Terpakai</th><th width="20%">Satuan</th></tr></thead>
+            <tbody id="bodyLaporanBHP"></tbody>
+          </table>
+        </div>
+
+        <!-- AREA CETAK: LAPORAN INVENTARIS -->
+        <div id="areaCetakINV" class="control-card" style="display: none; background: white; color: black;">
+          <div class="kop-surat">
+            <h2>Laporan Penggunaan Alat Inventaris</h2>
+            <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
+            <p style="margin-top: 15px; font-weight: bold; text-align: left;">Periode: <span id="laporanBulanINV">-</span></p>
+          </div>
+          <table class="tabel-laporan">
+            <thead><tr><th width="10%">No</th><th width="50%">Nama Alat Inventaris</th><th width="20%">Total Digunakan</th><th width="20%">Satuan</th></tr></thead>
+            <tbody id="bodyLaporanINV"></tbody>
+          </table>
+        </div>
+
+      </div>
 
         <!-- AREA HASIL CETAK: TABEL BIASA -->
         <div id="areaCetakLaporan" class="control-card" style="display: none; background: white; color: black;">
@@ -308,6 +358,50 @@
           <div class="matrix-title" id="matrixTitle">PEMETAAN LABORATORIUM KEPERAWATAN</div>
           <div id="matrixContainer" style="overflow-x: auto;">
             <!-- Tabel akan di-generate oleh JS -->
+          </div>
+        </div>
+
+                <!-- AREA HASIL CETAK: PENGGUNAAN BARANG -->
+        <div id="areaCetakBarang" class="control-card" style="display: none; background: white; color: black;">
+          <div class="kop-surat">
+            <h2>Laporan Penggunaan Barang</h2>
+            <p>Fakultas Ilmu Kesehatan UPN "Veteran" Jakarta</p>
+            <p style="margin-top: 15px; font-weight: bold; text-align: left;">
+              Periode: <span id="laporanBulanBarang">-</span>
+            </p>
+            <div style="text-align: left; margin-bottom: 10px; font-size: 0.9rem;">
+              <strong>Total Barang Keluar:</strong> 
+              <span style="color:#E65100; font-weight:bold;">BHP: <span id="totalBHP">0</span></span> | 
+              <span style="color:#1565C0; font-weight:bold;">Inventaris: <span id="totalINV">0</span></span>
+            </div>
+          </div>
+
+          <table class="tabel-laporan">
+            <thead>
+              <tr>
+                <th width="5%">No</th>
+                <th width="15%">Tanggal</th>
+                <th width="20%">Lab & Matkul</th>
+                <th width="20%">PJ / Dosen</th>
+                <th width="40%">Rincian Barang (BHP / INV)</th>
+              </tr>
+            </thead>
+            <tbody id="bodyLaporanBarang">
+              <!-- Data akan diisi JS -->
+            </tbody>
+          </table>
+
+          <div class="tanda-tangan">
+            <div>
+              <p>Kepala Laboratorium</p>
+              <br><br><br>
+              <p style="text-decoration: underline; font-weight: bold;">( Ns. Indah Permatasari, M.Kep )</p>
+            </div>
+            <div>
+              <p>Laboran Keperawatan</p>
+              <br><br><br>
+              <p style="text-decoration: underline; font-weight: bold;">( Ns. Guntur Afrianto. S.Kep )</p>
+            </div>
           </div>
         </div>
 
@@ -367,6 +461,44 @@
       <div class="modal-actions" style="display:flex; gap:10px; margin-top:24px;">
         <button onclick="document.getElementById('modalTambahBarang').style.display='none'" class="btn-cancel">Batal</button>
         <button id="btnSimpanBarangBaru" onclick="submitTambahBarangBaru()" class="btn-submit">💾 Simpan Barang</button>
+      </div>
+    </div>
+  </div>
+
+    <!-- MODAL REKAP BHP -->
+  <div id="modalRekapBHP" class="modal-overlay">
+    <div class="modal-content" style="max-width: 700px;">
+      <h2 class="modal-title">Rekap Penggunaan BHP</h2>
+      <p class="modal-subtitle">Total barang habis pakai dalam periode tertentu</p>
+
+      <div class="form-row" style="background: var(--krem); padding: 12px; border-radius: 8px; margin-bottom: 16px;">
+        <div class="form-group half" style="margin-bottom: 0;">
+          <label>Dari Tanggal</label>
+          <input type="date" id="rekapStartDate">
+        </div>
+        <div class="form-group half" style="margin-bottom: 0;">
+          <label>Sampai Tanggal</label>
+          <input type="date" id="rekapEndDate">
+        </div>
+      </div>
+      
+      <button onclick="prosesRekapBHP()" class="btn-submit" style="margin-bottom: 16px;">🔍 Tampilkan Rekap</button>
+
+      <div id="areaRekapBHP" style="display: none;">
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">
+          <thead>
+            <tr style="background: #f4f6f8; border-bottom: 2px solid #ddd;">
+              <th style="padding: 10px; text-align: left;">Nama Barang</th>
+              <th style="padding: 10px; text-align: center;">Total Terpakai</th>
+              <th style="padding: 10px; text-align: center;">Satuan</th>
+            </tr>
+          </thead>
+          <tbody id="bodyRekapBHP"></tbody>
+        </table>
+      </div>
+
+      <div class="modal-actions" style="margin-top: 24px;">
+        <button onclick="document.getElementById('modalRekapBHP').style.display='none'" class="btn-cancel">Tutup</button>
       </div>
     </div>
   </div>
