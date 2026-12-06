@@ -3,6 +3,7 @@ let allData = [];
 let aksiSaatIni = null;
 let statusBarangSementara = {};
 let dataLaporanCache = []; // Menyimpan data dari API
+let dataMasterDosen = [];
 
 window.addEventListener("DOMContentLoaded", () => {
   const session = getSession();
@@ -889,27 +890,34 @@ async function loadMasterDataAdmin() {
   document.getElementById("listMasterMatkul").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
   document.getElementById("listMasterProsedur").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
   document.getElementById("listMasterJenis").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
+  document.getElementById("listMasterDosen").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
 
   try {
-    const res = await fetch(`${LAB_API_URL}?action=getMasterPraktik&id_token=${getToken()}`);
-    const result = await res.json();
-    if (result.success) {
-      dataMasterAdmin = result.data;
-      renderListMaster();
-    }
+    const [resPraktik, resDosen] = await Promise.all([
+      fetch(`${LAB_API_URL}?action=getMasterPraktik&id_token=${getToken()}`),
+      fetch(`${LAB_API_URL}?action=getMasterDosen&id_token=${getToken()}`)
+    ]);
+    
+    const resultPraktik = await resPraktik.json();
+    const resultDosen = await resDosen.json();
+
+    if (resultPraktik.success) dataMasterAdmin = resultPraktik.data;
+    if (resultDosen.success) dataMasterDosen = resultDosen.data;
+    
+    renderListMaster();
   } catch (err) { showToast("Gagal memuat data master.", "error"); }
+}
+
+function toggleMasterProdi() {
+  const kat = document.getElementById("masterKategori").value;
+  document.getElementById("grupProdiDosen").style.display = (kat === "Dosen") ? "block" : "none";
 }
 
 function renderListMaster() {
   const renderList = (kategori, containerId) => {
     const container = document.getElementById(containerId);
     const filtered = dataMasterAdmin.filter(d => d.kategori === kategori);
-    
-    if (filtered.length === 0) {
-      container.innerHTML = "<p style='font-size:0.8rem; color:#999; text-align:center;'>Belum ada data.</p>";
-      return;
-    }
-
+    if (filtered.length === 0) { container.innerHTML = "<p style='font-size:0.8rem; color:#999; text-align:center;'>Belum ada data.</p>"; return; }
     container.innerHTML = filtered.map(d => `
       <div style="display:flex; justify-content:space-between; align-items:center; padding: 8px; border-bottom: 1px solid #eee; font-size: 0.85rem;">
         <span>${d.nama}</span>
@@ -921,11 +929,26 @@ function renderListMaster() {
   renderList("Mata Kuliah", "listMasterMatkul");
   renderList("Prosedur", "listMasterProsedur");
   renderList("Jenis Kegiatan", "listMasterJenis");
+
+  // Render Dosen
+  const containerDosen = document.getElementById("listMasterDosen");
+  if (dataMasterDosen.length === 0) {
+    containerDosen.innerHTML = "<p style='font-size:0.8rem; color:#999; text-align:center;'>Belum ada data.</p>";
+  } else {
+    containerDosen.innerHTML = dataMasterDosen.map(d => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding: 8px; border-bottom: 1px solid #eee; font-size: 0.85rem;">
+        <div><span style="font-weight:bold; color:var(--hijau-tosca);">${d.prodi}</span><br>${d.nama}</div>
+        <button onclick="hapusDataMaster('Dosen', '${d.nama.replace(/'/g, "\\'")}', '${d.prodi}')" style="background:#FFEBEE; color:#C62828; border:none; border-radius:4px; padding:4px 8px; cursor:pointer;">✕</button>
+      </div>
+    `).join("");
+  }
 }
 
 async function simpanDataMaster() {
   const kategori = document.getElementById("masterKategori").value;
   const nama = document.getElementById("masterNama").value.trim();
+  const prodi = document.getElementById("masterProdi").value; 
+
   if (!nama) { showToast("Isi nama data terlebih dahulu.", "error"); return; }
 
   const btn = document.getElementById("btnSimpanMaster");
@@ -934,11 +957,17 @@ async function simpanDataMaster() {
 
   try {
     const fd = new URLSearchParams();
-    fd.append("action", "tambahMasterPraktik");
     fd.append("id_token", getToken());
     fd.append("userRole", currentUser.role);
-    fd.append("kategori", kategori);
     fd.append("nama", nama);
+
+    if (kategori === "Dosen") {
+      fd.append("action", "tambahMasterDosen");
+      fd.append("prodi", prodi);
+    } else {
+      fd.append("action", "tambahMasterPraktik");
+      fd.append("kategori", kategori);
+    }
 
     const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
     const result = await res.json();
@@ -946,29 +975,35 @@ async function simpanDataMaster() {
     if (result.success) {
       showToast("✅ " + result.data.message, "success");
       document.getElementById("masterNama").value = "";
-      loadMasterDataAdmin(); // Refresh list
+      loadMasterDataAdmin(); 
     } else { showToast("Gagal: " + result.message, "error"); }
   } catch (err) { showToast("Gagal terhubung ke server.", "error"); } 
   finally { btn.innerText = originalText; btn.disabled = false; }
 }
 
-async function hapusDataMaster(kategori, nama) {
+async function hapusDataMaster(kategori, nama, prodi = "") {
   if (!confirm(`Hapus "${nama}" dari daftar ${kategori}?`)) return;
 
   try {
     const fd = new URLSearchParams();
-    fd.append("action", "hapusMasterPraktik");
     fd.append("id_token", getToken());
     fd.append("userRole", currentUser.role);
-    fd.append("kategori", kategori);
     fd.append("nama", nama);
+
+    if (kategori === "Dosen") {
+      fd.append("action", "hapusMasterDosen");
+      fd.append("prodi", prodi);
+    } else {
+      fd.append("action", "hapusMasterPraktik");
+      fd.append("kategori", kategori);
+    }
 
     const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
     const result = await res.json();
 
     if (result.success) {
       showToast("✅ " + result.data.message, "success");
-      loadMasterDataAdmin(); // Refresh list
+      loadMasterDataAdmin(); 
     } else { showToast("Gagal: " + result.message, "error"); }
   } catch (err) { showToast("Gagal terhubung ke server.", "error"); }
 }

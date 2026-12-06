@@ -227,19 +227,29 @@
         <div class="control-card">
           <h2 class="section-title" style="margin-bottom: 16px;">Kelola Data Master Praktik</h2>
           
-          <!-- Form Tambah -->
+                    <!-- Form Tambah -->
           <div style="background: var(--krem); padding: 16px; border-radius: 8px; margin-bottom: 24px;">
             <h4 style="margin-bottom: 12px; color: var(--hijau-gelap);">Tambah Data Baru</h4>
-            <div class="form-row">
-              <div class="form-group half">
+            <div class="form-row" style="flex-wrap: wrap;">
+              <div class="form-group half" style="flex: 1 1 30%;">
                 <label>Kategori *</label>
-                <select id="masterKategori">
+                <select id="masterKategori" onchange="toggleMasterProdi()">
                   <option value="Mata Kuliah">Mata Kuliah</option>
                   <option value="Prosedur">Prosedur</option>
                   <option value="Jenis Kegiatan">Jenis Kegiatan</option>
+                  <option value="Dosen">Dosen</option>
                 </select>
               </div>
-              <div class="form-group half">
+              <div class="form-group half" id="grupProdiDosen" style="display: none; flex: 1 1 30%;">
+                <label>Program Studi *</label>
+                <select id="masterProdi">
+                  <option value="D3 Keperawatan">D3 Keperawatan</option>
+                  <option value="S1 Keperawatan">S1 Keperawatan</option>
+                  <option value="Profesi Ners">Profesi Ners</option>
+                  <option value="S2 Keperawatan">S2 Keperawatan</option>
+                </select>
+              </div>
+              <div class="form-group half" style="flex: 1 1 30%;">
                 <label>Nama *</label>
                 <input type="text" id="masterNama" placeholder="Ketik nama data...">
               </div>
@@ -263,6 +273,11 @@
             <div>
               <h4 style="color: var(--hijau-tosca); margin-bottom: 8px;">🏷️ Jenis Kegiatan</h4>
               <div id="listMasterJenis" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--abu-kotak); border-radius: 8px; padding: 8px;"></div>
+            </div>
+                        <!-- Kolom Dosen -->
+            <div>
+              <h4 style="color: var(--hijau-tosca); margin-bottom: 8px;">👨‍🏫 Dosen</h4>
+              <div id="listMasterDosen" style="max-height: 400px; overflow-y: auto; border: 1px solid var(--abu-kotak); border-radius: 8px; padding: 8px;"></div>
             </div>
           </div>
         </div>
