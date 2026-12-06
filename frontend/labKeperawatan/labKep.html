@@ -92,15 +92,11 @@
             </div>
           </div>
 
-          <div class="form-group">
-            <label>Prosedur Praktikum *</label>
-            <textarea id="inProsedur" rows="2" placeholder="Jelaskan singkat prosedur praktikum..."></textarea>
-          </div>
-
-          <div class="form-row">
+                    <div class="form-row">
             <div class="form-group half">
               <label>Mata Kuliah *</label>
-              <input type="text" id="inMatkul" placeholder="Contoh: Keperawatan Dasar">
+                <input type="text" id="inMatkul" list="listMatkul"    placeholder="Cari atau pilih Mata Kuliah..." autocomplete="off">
+                <datalist id="listMatkul"></datalist>
             </div>
             <div class="form-group half">
               <label>Semester *</label>
@@ -112,16 +108,17 @@
             </div>
           </div>
 
+          <div class="form-group">
+            <label>Prosedur Praktikum *</label>
+            <input type="text" id="inProsedur" list="listProsedur"          placeholder="Cari atau pilih Prosedur..." autocomplete="off">
+              <datalist id="listProsedur"></datalist>
+          </div>
+
           <div class="form-row">
             <div class="form-group half">
               <label>Jenis Kegiatan *</label>
-              <select id="inJenisKegiatan">
-                <option value="PJBL">PJBL</option>
-                <option value="OSCE">OSCE</option>
-                <option value="Praktik Mahasiswa dengan Dosen">Praktik Mahasiswa dengan Dosen</option>
-                <option value="Praktik Mahasiswa tanpa Dosen">Praktik Mahasiswa tanpa Dosen</option>
-                <option value="Matra">Matra</option>
-              </select>
+              <input type="text" id="inJenisKegiatan" list="listJenisKegiatan" placeholder="Cari atau pilih Jenis Kegiatan..." autocomplete="off">
+              <datalist id="listJenisKegiatan"></datalist>
             </div>
             <div class="form-group half">
               <label>Tanggal Kegiatan *</label>

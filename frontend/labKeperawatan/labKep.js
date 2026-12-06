@@ -4,6 +4,7 @@ let masterINV = [];
 let selectedLab = null;
 let cart = {};
 let masterDosen = [];
+let masterPraktik = [];
 let tambahCart = {};
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -35,6 +36,7 @@ window.addEventListener("DOMContentLoaded", () => {
 
   loadMasterBarang();
   loadMasterDosen();
+  loadMasterPraktik();
 
   document.getElementById("inTanggal").addEventListener("change", cekKetersediaanLab);
   document.getElementById("inJamMulai").addEventListener("change", cekKetersediaanLab);
@@ -175,7 +177,7 @@ async function cekKetersediaanLab() {
     if (!result.success) throw new Error(result.message);
 
     const status = result.data.status;
-    grid.innerHTML = "";
+          grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #C62828; font-weight: bold; background: #FFEBEE; padding: 16px; border-radius: 8px;">⚠️ Lab tutup pada hari Sabtu & Minggu. <br><span style="font-weight:normal; font-size:0.9rem;">(Namun Anda tetap bisa meminjam barang BHP/Inventaris tanpa Lab).</span></p>`;
     Object.keys(status).forEach(labName => {
       const st = status[labName];
       const div = document.createElement("div");
@@ -204,10 +206,7 @@ async function submitPeminjaman() {
     showToast("Tidak bisa memesan untuk tanggal yang sudah lewat.", "error");
     return;
   }
-  if (isWeekend(tanggal)) {
-    showToast("Lab tutup pada hari Sabtu & Minggu.", "error");
-    return;
-  }
+
   const jamMulai = document.getElementById("inJamMulai").value;
   const jamSelesai = document.getElementById("inJamSelesai").value;
   
@@ -220,16 +219,42 @@ async function submitPeminjaman() {
   const matkul = document.getElementById("inMatkul").value.trim();
   const prosedur = document.getElementById("inProsedur").value.trim();
   const jenis = document.getElementById("inJenisKegiatan").value;
+    // Validasi apakah yang diketik ada di Master Data
+  const validMatkul = masterPraktik.some(d => d.kategori === "Mata Kuliah" && d.nama === matkul);
+  const validProsedur = masterPraktik.some(d => d.kategori === "Prosedur" && d.nama === prosedur);
+  const validJenis = masterPraktik.some(d => d.kategori === "Jenis Kegiatan" && d.nama === jenis);
+
+  if (!validMatkul) { showToast("Mata Kuliah tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
+  if (!validProsedur) { showToast("Prosedur tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
+  if (!validJenis) { showToast("Jenis Kegiatan tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
   const semester = document.getElementById("inSemester").value;
 
   if (!noHP || !dosen || !matkul || !prosedur || !prodi) { showToast("Lengkapi semua field wajib (*).", "error"); return; }
-  if (!selectedLab) { showToast("Pilih Lab terlebih dahulu.", "error"); return; }
   
   const items = Object.keys(cart).map(kode => {
     const jenisBarang = masterBHP.some(x => x.kode === kode) ? "BHP" : "INV";
     return { kode, jenis: jenisBarang, jumlah: cart[kode] };
   });
   if (items.length === 0) { showToast("Pilih minimal 1 barang.", "error"); return; }
+
+  // Validasi Lab & Barang
+if (!selectedLab && items.length === 0) {
+  showToast("Pilih minimal 1 Lab atau 1 Barang (BHP/INV).", "error"); 
+  return;
+}
+
+if (isWeekend(tanggal) && selectedLab) {
+  showToast("Lab tutup pada hari Sabtu & Minggu. Silakan hapus pilihan Lab jika hanya ingin meminjam barang.", "error", 6000);
+  return;
+}
+
+if (!selectedLab && items.length > 0) {
+  if (!confirm("Anda tidak memilih Lab. Apakah Anda hanya ingin meminjam barang (BHP/Inventaris) saja?")) return;
+}
+
+if (selectedLab && items.length === 0) {
+  if (!confirm("Anda tidak memilih barang apapun. Apakah Anda hanya ingin meminjam Lab saja?")) return;
+}
 
   const btn = document.querySelector('#tabPesan .btn-primary');
   const originalText = btn.innerText;
@@ -252,7 +277,7 @@ async function submitPeminjaman() {
     formData.append("prosedur", prosedur);
     formData.append("jenisKegiatan", jenis);
     formData.append("semester", semester);
-    formData.append("lab", selectedLab);
+    formData.append("lab", selectedLab || "");
     formData.append("items", JSON.stringify(items));
 
     const res = await fetch(LAB_API_URL, { method: "POST", body: formData });
@@ -655,4 +680,38 @@ function isWeekend(dateString) {
   // 0 = Minggu, 6 = Sabtu
   const day = new Date(dateString + "T00:00:00").getDay();
   return day === 0 || day === 6; 
+}
+
+async function loadMasterPraktik() {
+  try {
+    const res = await fetch(`${LAB_API_URL}?action=getMasterPraktik&id_token=${getToken()}`);
+    const result = await res.json();
+    if (result.success) {
+      masterPraktik = result.data;
+      isiDropdownPraktik();
+    }
+  } catch (err) { console.error("Gagal load master praktik", err); }
+}
+
+function isiDropdownPraktik() {
+  // 1. Isi Datalist Mata Kuliah
+  const dlMatkul = document.getElementById("listMatkul");
+  dlMatkul.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Mata Kuliah").forEach(d => {
+    dlMatkul.innerHTML += `<option value="${d.nama}">`;
+  });
+
+  // 2. Isi Datalist Prosedur
+  const dlProsedur = document.getElementById("listProsedur");
+  dlProsedur.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Prosedur").forEach(d => {
+    dlProsedur.innerHTML += `<option value="${d.nama}">`;
+  });
+
+  // 3. Isi Datalist Jenis Kegiatan
+  const dlJenis = document.getElementById("listJenisKegiatan");
+  dlJenis.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Jenis Kegiatan").forEach(d => {
+    dlJenis.innerHTML += `<option value="${d.nama}">`;
+  });
 }

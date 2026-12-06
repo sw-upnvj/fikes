@@ -2,7 +2,6 @@ let currentUser = null;
 let allData = [];
 let aksiSaatIni = null;
 let statusBarangSementara = {};
-let jenisLaporanAktif = null;
 let dataLaporanCache = []; // Menyimpan data dari API
 
 window.addEventListener("DOMContentLoaded", () => {
@@ -29,6 +28,7 @@ function switchTab(tabId, btn) {
   btn.classList.add('active');
   if (tabId === 'tabProses') loadSemua();
   if (tabId === 'tabBarang') loadStokBarang();
+  if (tabId === 'tabMaster') loadMasterDataAdmin();
     if (tabId === 'tabLaporan') {
     const today = new Date();
     const firstDay = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -78,7 +78,7 @@ function renderProses() {
         <h4 style="color: var(--hijau-gelap);">${t.matakuliah} <span class="badge-status status-${t.status}">${t.status.replace(/_/g,' ')}</span></h4>
         <p style="font-size: 0.85rem; color: #666; margin-top: 4px;">
           <strong>PJ:</strong> ${t.namaPJ} | <strong>Dosen:</strong> ${t.namaDosen} <br>
-          <strong>Lab:</strong> ${t.lab} | ${formatTanggal(t.tanggalKegiatan)} (${formatJam(t.jamMulai)} - ${formatJam(t.jamSelesai)})
+          <strong>Lab:</strong> ${t.lab || 'Tanpa Lab'} | ${formatTanggal(t.tanggalKegiatan)}... (${formatJam(t.jamMulai)} - ${formatJam(t.jamSelesai)})
         </p>
       </div>
       <div>
@@ -190,7 +190,7 @@ async function bukaModalDetail(idTrx) {
       <p><strong>Pemesan:</strong> ${transaksi.namaPJ} ${transaksi.noHP ? `— <a href="https://wa.me/${String(transaksi.noHP).replace(/^0/, '62').replace(/\D/g, '')}?text=Halo%20${encodeURIComponent(transaksi.namaPJ)},%20saya%20Laboran%20Lab%20Keperawatan." target="_blank" style="color: #25D366; font-weight: bold; text-decoration: none;">💬 Chat WA</a>` : ''}</p>
       ${transaksi.dosenHadir ? `<p><strong>Dosen Praktik:</strong> ${transaksi.namaDosen} — <span style="color: ${transaksi.dosenHadir === 'Hadir' ? '#2E7D32' : '#C62828'}; font-weight: bold;">${transaksi.dosenHadir}</span></p>` : ''}
       <p><strong>Waktu:</strong> ${formatTanggal(transaksi.tanggalKegiatan)} (${formatJam(transaksi.jamMulai)} - ${formatJam(transaksi.jamSelesai)})</p>
-      <p><strong>Lab:</strong> ${transaksi.lab}</p>
+      <p><strong>Lab:</strong> ${transaksi.lab || 'Tanpa Lab'}</p>
         ${transaksi.linkAbsensi ? `<p><strong>Link Absensi:</strong> <a href="${transaksi.linkAbsensi}" target="_blank" style="color:var(--hijau-tosca); text-decoration:underline; font-weight:bold;">📄 Buka Google Sheet Absensi</a></p>` : ''}
       <hr style="margin: 10px 0; border: 0; border-top: 1px dashed #ddd;">
       <p><strong>Rincian Barang:</strong></p>
@@ -777,22 +777,17 @@ function renderBarangTable(data, startDate, endDate) {
 function validasiFormLaporan() {
   const start = document.getElementById("laporanStartDate").value;
   const end = document.getElementById("laporanEndDate").value;
-  const info = document.getElementById("infoPilihJenis");
+  const jenis = document.getElementById("selectJenisLaporan").value;
   
-  const btnPraktikum = document.getElementById("btnJnsPraktikum");
-  const btnBHP = document.getElementById("btnJnsBHP");
-  const btnINV = document.getElementById("btnJnsINV");
+  const btnTampil = document.getElementById("btnTampilkanLaporan");
+  if (!btnTampil) return; // Mencegah error jika elemen belum ada
 
-  if (start && end) {
-    btnPraktikum.disabled = false;
-    btnBHP.disabled = false;
-    btnINV.disabled = false;
-    info.style.display = "none";
+  if (start && end && jenis) {
+    btnTampil.disabled = false;
+    btnTampil.style.opacity = "1";
   } else {
-    btnPraktikum.disabled = true;
-    btnBHP.disabled = true;
-    btnINV.disabled = true;
-    info.style.display = "block";
+    btnTampil.disabled = true;
+    btnTampil.style.opacity = "0.5";
   }
 }
 
@@ -829,8 +824,9 @@ function pilihJenisLaporan(jenis) {
 async function tampilkanLaporanBaru() {
   const startDate = document.getElementById("laporanStartDate").value;
   const endDate = document.getElementById("laporanEndDate").value;
-  
-  if (!startDate || !endDate || !jenisLaporanAktif) {
+  const jenis = document.getElementById("selectJenisLaporan").value;
+
+  if (!startDate || !endDate || !jenis) {
     showToast("Lengkapi tanggal dan pilih jenis laporan.", "error");
     return;
   }
@@ -841,57 +837,243 @@ async function tampilkanLaporanBaru() {
 
   const tglMulaiStr = new Date(startDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
   const tglSelesaiStr = new Date(endDate).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-  const periodeStr = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
+  document.getElementById("periodeCetak").innerText = `${tglMulaiStr} s/d ${tglSelesaiStr}`;
+  document.getElementById("judulCetak").innerText = document.getElementById("selectJenisLaporan").options[document.getElementById("selectJenisLaporan").selectedIndex].text;
 
   try {
-    if (jenisLaporanAktif === 'praktikum') {
-      const res = await fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+    let dataCetak = [];
+    let headerTabel = [];
+
+    // 1. Ambil Data Master jika yang diminta adalah daftar stok
+    if (jenis === 'master_bhp' || jenis === 'master_inv') {
+      const action = jenis === 'master_bhp' ? 'getBHP' : 'getInventaris';
+      const res = await fetch(`${LAB_API_URL}?action=${action}&id_token=${getToken()}`);
       const result = await res.json();
       if (!result.success) throw new Error(result.message);
-
-      document.getElementById("laporanBulanPraktikum").innerText = periodeStr;
-      const tbody = document.getElementById("bodyLaporanPraktikum");
       
-      if (result.data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;">Tidak ada jadwal praktikum pada periode ini.</td></tr>`;
+      dataCetak = result.data;
+      if (jenis === 'master_bhp') {
+        headerTabel = ["No", "Kode", "Nama Barang", "Stok Tersedia", "Satuan"];
       } else {
-        tbody.innerHTML = result.data.map((t, index) => {
-          const dateObj = new Date(t.tanggalKegiatan);
-          return `<tr><td style="text-align:center;">${index + 1}.</td><td>${dateObj.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${t.jamMulai} - ${t.jamSelesai})</td><td>${t.prodi} Smtr ${t.semester}</td><td>${t.namaDosen}</td><td>${t.matakuliah}</td><td>${t.prosedur}</td><td>${t.lab}</td></tr>`;
-        }).join("");
+        headerTabel = ["No", "Kode", "Nama Barang", "Lab", "Stok Tersedia", "Satuan"];
       }
-      document.getElementById("areaCetakPraktikum").style.display = "block";
     } 
-    else if (jenisLaporanAktif === 'bhp' || jenisLaporanAktif === 'inv') {
-      const res = await fetch(`${LAB_API_URL}?action=getRekapBarang&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+    // 2. Ambil Data Penggunaan jika yang diminta adalah klasifikasi
+    else {
+      const res = await fetch(`${LAB_API_URL}?action=getLaporanPenggunaan&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
       const result = await res.json();
       if (!result.success) throw new Error(result.message);
-
-      const data = jenisLaporanAktif === 'bhp' ? result.data.bhp : result.data.inv;
-      const tbody = document.getElementById(jenisLaporanAktif === 'bhp' ? "bodyLaporanBHP" : "bodyLaporanINV");
-      document.getElementById(jenisLaporanAktif === 'bhp' ? "laporanBulanBHP" : "laporanBulanINV").innerText = periodeStr;
-
-      if (data.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;">Tidak ada data penggunaan pada periode ini.</td></tr>`;
-      } else {
-        tbody.innerHTML = data.map((item, index) => `
-          <tr>
-            <td style="text-align:center;">${index + 1}.</td>
-            <td>${item.nama}</td>
-            <td style="text-align:center; font-weight:bold;">${item.total}</td>
-            <td>${item.satuan}</td>
-          </tr>
-        `).join("");
-      }
-      document.getElementById(jenisLaporanAktif === 'bhp' ? "areaCetakBHP" : "areaCetakINV").style.display = "block";
+      
+      const hasil = prosesAgregasi(result.data, jenis);
+      headerTabel = hasil.header;
+      dataCetak = hasil.data;
     }
-    
-    // Tampilkan tombol cetak
-    document.getElementById("btnCetak").style.display = "block";
+
+    // Render ke HTML
+    renderTabelUniversal(headerTabel, dataCetak, jenis);
 
   } catch (err) {
     showToast("Gagal memuat laporan: " + err.message, "error");
   } finally {
-    btn.innerText = originalText; btn.disabled = false;
+    btn.innerText = originalText; 
+    validasiFormLaporan(); 
   }
+}
+
+// ==========================================
+// LOGIKA DATA MASTER PRAKTIK (ADMIN)
+// ==========================================
+let dataMasterAdmin = [];
+
+async function loadMasterDataAdmin() {
+  document.getElementById("listMasterMatkul").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
+  document.getElementById("listMasterProsedur").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
+  document.getElementById("listMasterJenis").innerHTML = "<p style='font-size:0.8rem; color:#999;'>Memuat...</p>";
+
+  try {
+    const res = await fetch(`${LAB_API_URL}?action=getMasterPraktik&id_token=${getToken()}`);
+    const result = await res.json();
+    if (result.success) {
+      dataMasterAdmin = result.data;
+      renderListMaster();
+    }
+  } catch (err) { showToast("Gagal memuat data master.", "error"); }
+}
+
+function renderListMaster() {
+  const renderList = (kategori, containerId) => {
+    const container = document.getElementById(containerId);
+    const filtered = dataMasterAdmin.filter(d => d.kategori === kategori);
+    
+    if (filtered.length === 0) {
+      container.innerHTML = "<p style='font-size:0.8rem; color:#999; text-align:center;'>Belum ada data.</p>";
+      return;
+    }
+
+    container.innerHTML = filtered.map(d => `
+      <div style="display:flex; justify-content:space-between; align-items:center; padding: 8px; border-bottom: 1px solid #eee; font-size: 0.85rem;">
+        <span>${d.nama}</span>
+        <button onclick="hapusDataMaster('${kategori}', '${d.nama.replace(/'/g, "\\'")}')" style="background:#FFEBEE; color:#C62828; border:none; border-radius:4px; padding:4px 8px; cursor:pointer;">✕</button>
+      </div>
+    `).join("");
+  };
+
+  renderList("Mata Kuliah", "listMasterMatkul");
+  renderList("Prosedur", "listMasterProsedur");
+  renderList("Jenis Kegiatan", "listMasterJenis");
+}
+
+async function simpanDataMaster() {
+  const kategori = document.getElementById("masterKategori").value;
+  const nama = document.getElementById("masterNama").value.trim();
+  if (!nama) { showToast("Isi nama data terlebih dahulu.", "error"); return; }
+
+  const btn = document.getElementById("btnSimpanMaster");
+  const originalText = btn.innerText;
+  btn.innerText = "Menyimpan..."; btn.disabled = true;
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "tambahMasterPraktik");
+    fd.append("id_token", getToken());
+    fd.append("userRole", currentUser.role);
+    fd.append("kategori", kategori);
+    fd.append("nama", nama);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      document.getElementById("masterNama").value = "";
+      loadMasterDataAdmin(); // Refresh list
+    } else { showToast("Gagal: " + result.message, "error"); }
+  } catch (err) { showToast("Gagal terhubung ke server.", "error"); } 
+  finally { btn.innerText = originalText; btn.disabled = false; }
+}
+
+async function hapusDataMaster(kategori, nama) {
+  if (!confirm(`Hapus "${nama}" dari daftar ${kategori}?`)) return;
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "hapusMasterPraktik");
+    fd.append("id_token", getToken());
+    fd.append("userRole", currentUser.role);
+    fd.append("kategori", kategori);
+    fd.append("nama", nama);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      loadMasterDataAdmin(); // Refresh list
+    } else { showToast("Gagal: " + result.message, "error"); }
+  } catch (err) { showToast("Gagal terhubung ke server.", "error"); }
+}
+
+function prosesAgregasi(rawData, jenisLaporan) {
+  let header = [];
+  let hasil = [];
+
+  // Filter Data Berdasarkan Jenis (BHP / INV / ALL)
+  let filtered = rawData;
+  if (jenisLaporan.startsWith('bhp_') || jenisLaporan === 'total_bhp') filtered = rawData.filter(d => d.jenis === 'BHP');
+  if (jenisLaporan.startsWith('inv_') || jenisLaporan === 'total_inv') filtered = rawData.filter(d => d.jenis === 'INV');
+
+  if (jenisLaporan === 'total_bhp' || jenisLaporan === 'total_inv') {
+    header = ["No", "Kode", "Nama Barang", "Total Digunakan", "Satuan"];
+    const grouped = {};
+    filtered.forEach(d => {
+      if (!grouped[d.kode]) grouped[d.kode] = { kode: d.kode, nama: d.nama, satuan: d.satuan, total: 0 };
+      grouped[d.kode].total += d.jumlah;
+    });
+    hasil = Object.values(grouped).sort((a,b) => b.total - a.total);
+  } 
+  else if (jenisLaporan === 'by_prodi') {
+    header = ["No", "Program Studi", "Total BHP", "Total INV"];
+    const grouped = {};
+    filtered.forEach(d => {
+      if (!grouped[d.prodi]) grouped[d.prodi] = { nama: d.prodi, bhp: 0, inv: 0 };
+      if (d.jenis === 'BHP') grouped[d.prodi].bhp += d.jumlah; else grouped[d.prodi].inv += d.jumlah;
+    });
+    hasil = Object.values(grouped);
+  }
+  else if (jenisLaporan === 'by_dosen') {
+    header = ["No", "Nama Dosen", "Total BHP", "Total INV"];
+    const grouped = {};
+    filtered.forEach(d => {
+      if (!grouped[d.dosen]) grouped[d.dosen] = { nama: d.dosen, bhp: 0, inv: 0 };
+      if (d.jenis === 'BHP') grouped[d.dosen].bhp += d.jumlah; else grouped[d.dosen].inv += d.jumlah;
+    });
+    hasil = Object.values(grouped);
+  }
+  else if (jenisLaporan === 'by_lab') {
+    header = ["No", "Ruangan Lab", "Total BHP", "Total INV"];
+    const grouped = {};
+    filtered.forEach(d => {
+      if (!grouped[d.lab]) grouped[d.lab] = { nama: d.lab, bhp: 0, inv: 0 };
+      if (d.jenis === 'BHP') grouped[d.lab].bhp += d.jumlah; else grouped[d.lab].inv += d.jumlah;
+    });
+    hasil = Object.values(grouped);
+  }
+  else {
+    // Logika Grouping berdasarkan MK, Prosedur, Jenis Kegiatan
+    let groupBy = [];
+    if (jenisLaporan.endsWith('_mk')) groupBy = ['matkul'];
+    else if (jenisLaporan.endsWith('_prosedur')) groupBy = ['prosedur'];
+    else if (jenisLaporan.endsWith('_jenis')) groupBy = ['jenisKegiatan'];
+    else if (jenisLaporan.endsWith('_mk_pros')) groupBy = ['matkul', 'prosedur'];
+    else if (jenisLaporan.endsWith('_lengkap')) groupBy = ['matkul', 'prosedur', 'jenisKegiatan'];
+
+    header = ["No", ...groupBy.map(g => g === 'matkul' ? 'Mata Kuliah' : g === 'prosedur' ? 'Prosedur' : 'Jenis Kegiatan'), "Total BHP", "Total INV"];
+    
+    const grouped = {};
+    filtered.forEach(d => {
+      const key = groupBy.map(g => d[g] || '-').join(' | ');
+      if (!grouped[key]) {
+        grouped[key] = { keys: groupBy.map(g => d[g] || '-'), bhp: 0, inv: 0 };
+      }
+      if (d.jenis === 'BHP') grouped[key].bhp += d.jumlah;
+      else grouped[key].inv += d.jumlah;
+    });
+    hasil = Object.values(grouped);
+  }
+
+  return { header, data: hasil };
+}
+
+function renderTabelUniversal(header, data, jenis) {
+  const wrapper = document.getElementById("tabelCetakWrapper");
+  let html = `<table class="tabel-laporan"><thead><tr>`;
+  header.forEach(h => html += `<th>${h}</th>`);
+  html += `</tr></thead><tbody>`;
+
+  if (data.length === 0) {
+    html += `<tr><td colspan="${header.length}" style="text-align:center;">Tidak ada data pada periode ini.</td></tr>`;
+  } else {
+    data.forEach((row, i) => {
+      html += `<tr><td style="text-align:center;">${i+1}.</td>`;
+      
+      if (jenis === 'master_bhp') {
+        html += `<td>${row.kode}</td><td>${row.nama}</td><td style="text-align:center;">${row.stok}</td><td style="text-align:center;">${row.satuan}</td>`;
+      } else if (jenis === 'master_inv') {
+        html += `<td>${row.kode}</td><td>${row.nama}</td><td>${row.lab}</td><td style="text-align:center;">${row.stokTersedia}</td><td style="text-align:center;">${row.satuan}</td>`;
+      } else if (jenis === 'total_bhp' || jenis === 'total_inv') {
+        html += `<td>${row.kode}</td><td>${row.nama}</td><td style="text-align:center; font-weight:bold;">${row.total}</td><td style="text-align:center;">${row.satuan}</td>`;
+      } else if (jenis.startsWith('by_')) {
+        html += `<td>${row.nama}</td><td style="text-align:center;">${row.bhp}</td><td style="text-align:center;">${row.inv}</td>`;
+      } else {
+        row.keys.forEach(k => html += `<td>${k}</td>`);
+        html += `<td style="text-align:center; font-weight:bold;">${row.bhp}</td><td style="text-align:center; font-weight:bold;">${row.inv}</td>`;
+      }
+      html += `</tr>`;
+    });
+  }
+  html += `</tbody></table>`;
+  wrapper.innerHTML = html;
+
+  document.getElementById("areaCetakUniversal").style.display = "block";
+  document.getElementById("btnCetak").style.display = "block";
 }
