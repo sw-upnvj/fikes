@@ -251,11 +251,87 @@
       </div>
       
       <div class="modal-actions">
+        <button id="btnEditBooking" class="btn-submit" style="display:none;">✏️ Edit Pemesanan</button>
         <button id="btnCancelBooking" onclick="confirmCancelBooking()" class="btn-danger" style="display:none;">Batalkan Booking</button>
         <button onclick="closeDetailModal()" class="btn-cancel">Tutup</button>
       </div>
     </div>
   </div>
+
+  <!-- MODAL EDIT PEMESANAN (KHUSUS ADMIN) -->
+<div id="editBookingModal" class="modal-overlay">
+  <div class="modal-content">
+    <h2 class="modal-title">✏️ Edit Pemesanan</h2>
+    <p id="editModalSubtitle" class="modal-subtitle">Ubah data pemesanan</p>
+
+    <form id="editBookingForm">
+      <input type="hidden" id="editBookingId">
+
+      <div class="form-group">
+        <label>Ruangan</label>
+        <select id="editRoomId" style="width: 100%; padding: 12px 16px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md);"></select>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half">
+          <label>Tanggal *</label>
+          <input type="date" id="editDate" required>
+        </div>
+        <div class="form-group half">
+          <label>Status</label>
+          <select id="editStatus" style="width: 100%; padding: 12px 16px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md);">
+            <option value="confirmed">Confirmed</option>
+            <option value="unconfirmed">Unconfirmed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group half">
+          <label>Jam Mulai *</label>
+          <input type="time" id="editStart" min="07:00" max="21:00" required>
+        </div>
+        <div class="form-group half">
+          <label>Jam Selesai *</label>
+          <input type="time" id="editEnd" min="07:00" max="21:00" required>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Nama Kegiatan *</label>
+        <input type="text" id="editActivity" required>
+      </div>
+      <div class="form-group">
+        <label>Matakuliah / Kegiatan</label>
+        <input type="text" id="editCourse">
+      </div>
+      <div class="form-group">
+        <label>PIC Kegiatan</label>
+        <input type="text" id="editLecturer">
+      </div>
+      <div class="form-row">
+        <div class="form-group half">
+          <label>No. HP / WA PIC</label>
+          <input type="tel" id="editPhone">
+        </div>
+        <div class="form-group half">
+          <label>Jumlah Peserta</label>
+          <input type="number" id="editCount">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Catatan Khusus</label>
+        <textarea id="editNotes" rows="2"></textarea>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" onclick="closeEditModal()" class="btn-cancel">Batal</button>
+        <button type="button" onclick="submitEditBooking()" class="btn-submit">💾 Simpan Perubahan</button>
+      </div>
+    </form>
+  </div>
+</div>
 
   <script src="kelas.js"></script> <!-- Pastikan namanya kelas.js, bukan app.js -->
 </body>

@@ -293,12 +293,10 @@ function openDetailModal(booking, room) {
     const elContact = document.getElementById("detailContact");
     if (elContact) {
       if (booking.contactPhone && booking.contactPhone !== "-") {
-        // Bersihkan nomor menjadi format WA (628...)
         let waNumber = booking.contactPhone.replace(/[^0-9]/g, '');
         if (waNumber.startsWith('0')) waNumber = '62' + waNumber.substring(1);
         if (waNumber.startsWith('8')) waNumber = '62' + waNumber;
 
-        // Tampilkan nama, nomor yang bisa diklik, dan teks "Klik untuk WA"
         elContact.innerHTML = `
           ${esc(booking.contactPerson)} 
           (<a href="https://wa.me/${waNumber}" target="_blank" style="color: var(--hijau-tosca); text-decoration: underline; font-weight: bold;">${esc(booking.contactPhone)}</a>)
@@ -309,35 +307,40 @@ function openDetailModal(booking, room) {
       }
     }
 
-        const btnCancel = document.getElementById("btnCancelBooking");
-    
+    // ==== TOMBOL BATALKAN ====
+    const btnCancel = document.getElementById("btnCancelBooking");
     if (btnCancel && currentUser) {
-      // Cek apakah role user adalah Administrator
       const userRole = (currentUser.role || "").toString().toLowerCase();
       const isAdmin = (userRole === "administrator" || userRole === "admin");
       const isOwner = booking.email.toLowerCase() === currentUser.email.toLowerCase();
 
-      if (isAdmin || isOwner) {
-        if (booking.status === 'confirmed' || booking.status === 'unconfirmed') { 
-          btnCancel.style.display = "block"; 
-          btnCancel.dataset.id = booking.id; 
-          
-          // Ubah teks tombol jika Admin yang membatalkan pesanan orang lain
-          if (isAdmin && !isOwner) {
-            btnCancel.innerText = "Batalkan Booking (Admin)";
-          } else {
-            btnCancel.innerText = "Batalkan Booking";
-          }
-        } else { 
-          btnCancel.style.display = "none"; 
-        }
+      if ((isAdmin || isOwner) && (booking.status === 'confirmed' || booking.status === 'unconfirmed')) {
+        btnCancel.style.display = "block";
+        btnCancel.dataset.id = booking.id;
+        btnCancel.innerText = (isAdmin && !isOwner) ? "Batalkan Booking (Admin)" : "Batalkan Booking";
       } else {
         btnCancel.style.display = "none";
       }
-    } else if (btnCancel) { 
-      btnCancel.style.display = "none"; 
+    } else if (btnCancel) {
+      btnCancel.style.display = "none";
     }
-    
+
+    // ==== TOMBOL EDIT (KHUSUS ADMIN) — SELALU DI-EVALUASI ====
+    const btnEdit = document.getElementById("btnEditBooking");
+    if (btnEdit && currentUser) {
+      const isAdmin = isCurrentUserAdmin();
+      const isActive = (booking.status === 'confirmed' || booking.status === 'unconfirmed');
+      if (isAdmin && isActive) {
+        btnEdit.style.display = "block";
+        btnEdit.onclick = () => { closeDetailModal(); openEditModal(booking); };
+      } else {
+        btnEdit.style.display = "none";
+        btnEdit.onclick = null;
+      }
+    } else if (btnEdit) {
+      btnEdit.style.display = "none";
+    }
+
     document.getElementById("detailModal").style.display = "flex";
   } catch (err) { showToast("Gagal menampilkan detail.", "error"); }
 }
@@ -420,9 +423,14 @@ function renderListBookings() {
     // Tentukan apakah tombol hapus muncul
     const isOwner = b.email.toLowerCase() === currentUser.email.toLowerCase();
     let btnHapus = "-";
-    
+
     if (isAdmin || isOwner) {
-      btnHapus = `<button onclick="cancelBookingFromTable('${b.id}')" style="background:#FEE2E2; color:#DC2626; border:1px solid #FCA5A5; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:0.8rem;">🗑️ Hapus</button>`;
+      let actions = "";
+      if (isAdmin) {
+        actions += `<button onclick="editBookingById('${b.id}')" style="background:#DBEAFE; color:#1E40AF; border:1px solid #93C5FD; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:0.8rem; margin-right:4px;">✏️ Edit</button>`;
+      }
+      actions += `<button onclick="cancelBookingFromTable('${b.id}')" style="background:#FEE2E2; color:#DC2626; border:1px solid #FCA5A5; padding:6px 12px; border-radius:6px; cursor:pointer; font-weight:bold; font-size:0.8rem;">🗑️ Hapus</button>`;
+      btnHapus = actions;
     }
 
     const tr = document.createElement("tr"); 
@@ -640,4 +648,118 @@ document.addEventListener("keydown", (e) => {
   if (bookingModal && bookingModal.style.display === "flex") { closeModal(); return; }
   const matrixModal = document.getElementById("matrixListModal");
   if (matrixModal && matrixModal.style.display === "flex") { matrixModal.style.display = "none"; }
+  const editModal = document.getElementById("editBookingModal");
+  if (editModal && editModal.style.display === "flex") { closeEditModal(); return; }
 });
+
+// ==========================================
+// FITUR EDIT PEMESANAN (KHUSUS ADMIN)
+// ==========================================
+
+function isCurrentUserAdmin() {
+  if (!currentUser) return false;
+  const r = (currentUser.role || "").toString().toLowerCase();
+  return (r === "administrator" || r === "admin");
+}
+
+function editBookingById(bookingId) {
+  const booking = liveBookings.find(b => b.id === bookingId);
+  if (!booking) { showToast("Data pemesanan tidak ditemukan.", "error"); return; }
+  openEditModal(booking);
+}
+
+function openEditModal(booking) {
+  if (!isCurrentUserAdmin()) { showToast("Hanya Administrator yang bisa mengedit.", "error"); return; }
+
+  const roomSelect = document.getElementById("editRoomId");
+  roomSelect.innerHTML = ROOMS.map(r =>
+    `<option value="${r.id}" ${r.id === booking.roomId ? "selected" : ""}>${r.name}${r.capacity ? " (" + r.capacity + " kursi)" : ""}</option>`
+  ).join("");
+
+  document.getElementById("editBookingId").value = booking.id;
+  document.getElementById("editDate").value      = booking.date;
+  document.getElementById("editStart").value     = booking.start;
+  document.getElementById("editEnd").value       = booking.end;
+  document.getElementById("editStatus").value    = booking.status || "confirmed";
+  document.getElementById("editActivity").value  = booking.activity || "";
+  document.getElementById("editCourse").value    = (booking.courseName && booking.courseName !== "-") ? booking.courseName : "";
+  document.getElementById("editLecturer").value  = (booking.lecturerName && booking.lecturerName !== "-") ? booking.lecturerName : "";
+  document.getElementById("editPhone").value     = (booking.contactPhone && booking.contactPhone !== "-") ? booking.contactPhone.replace(/^'/, "") : "";
+  document.getElementById("editCount").value     = (booking.participantCount && booking.participantCount !== "-") ? booking.participantCount : "";
+  document.getElementById("editNotes").value     = (booking.notes && booking.notes !== "-") ? booking.notes : "";
+
+  document.getElementById("editModalSubtitle").innerText = "Pemilik: " + (booking.email || "-");
+  document.getElementById("editBookingModal").style.display = "flex";
+}
+
+function closeEditModal() {
+  document.getElementById("editBookingModal").style.display = "none";
+}
+
+async function submitEditBooking() {
+  const btn = document.querySelector('#editBookingModal .btn-submit');
+  const originalText = btn.innerText;
+
+  const id       = document.getElementById("editBookingId").value;
+  const roomId   = document.getElementById("editRoomId").value;
+  const date     = document.getElementById("editDate").value;
+  const start    = document.getElementById("editStart").value;
+  const end      = document.getElementById("editEnd").value;
+  const status   = document.getElementById("editStatus").value;
+  const activity = document.getElementById("editActivity").value.trim();
+
+  if (!activity) { showToast("Nama Kegiatan wajib diisi!", "error"); return; }
+
+  const sMin = parseTimeToMinutes(start), eMin = parseTimeToMinutes(end);
+  if (sMin === null || eMin === null || sMin >= eMin) { showToast("Jam mulai harus lebih awal dari jam selesai.", "error"); return; }
+  if (sMin < 7 * 60 || eMin > 21 * 60) { showToast("Jam harus antara 07:00 - 21:00.", "error"); return; }
+
+  // Cek kapasitas
+  const roomObj = ROOMS.find(r => r.id === roomId);
+  const countInput = document.getElementById("editCount").value;
+  if (roomObj && roomObj.capacity && countInput) {
+    const count = parseInt(countInput, 10);
+    if (!isNaN(count) && count > roomObj.capacity) {
+      showToast(`Jumlah peserta (${count}) melebihi kapasitas (${roomObj.capacity} kursi).`, "error", 5000);
+      return;
+    }
+  }
+
+  btn.innerText = "Menyimpan...";
+  btn.disabled = true;
+
+  try {
+    const formData = new URLSearchParams();
+    formData.append("action", "updateBooking");
+    formData.append("id_token", getToken());
+    formData.append("id", id);
+    formData.append("roomId", roomId);
+    formData.append("date", date);
+    formData.append("start", start);
+    formData.append("end", end);
+    formData.append("status", status);
+    formData.append("activity", activity);
+    formData.append("courseName", document.getElementById("editCourse").value);
+    formData.append("lecturerName", document.getElementById("editLecturer").value);
+    formData.append("contactPhone", document.getElementById("editPhone").value);
+    formData.append("participantCount", document.getElementById("editCount").value);
+    formData.append("notes", document.getElementById("editNotes").value);
+
+    const res = await fetch(API_URL, { method: "POST", body: formData });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + (result.message || "Berhasil diperbarui"), "success");
+      closeEditModal();
+      await fetchBookings();
+      renderListBookings();
+    } else {
+      showToast("❌ Gagal: " + (result.message || "Tidak diketahui"), "error", 5000);
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
+  } finally {
+    btn.innerText = originalText;
+    btn.disabled = false;
+  }
+}
