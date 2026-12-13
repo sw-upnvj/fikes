@@ -148,6 +148,30 @@
           <label>Nama Pemesan (Otomatis)</label>
           <input type="text" id="formContactPerson" readonly class="input-readonly">
         </div>
+                <!-- Tambahan: Prodi / Bagian -->
+        <div class="form-group">
+          <label>Prodi / Bagian *</label>
+          <select id="formProdi" required style="width: 100%; padding: 12px 16px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); background: var(--putih); color: var(--hijau-gelap); font-size: 0.95rem;">
+            <option value="" disabled selected>-- Pilih Prodi/Bagian --</option>
+            <option value="Dekanat">Dekanat</option>
+            <option value="Tendik">Tendik</option>
+            <option value="S1 Keperawatan">S1 Keperawatan</option>
+            <option value="S1 Kesehatan Masyarakat">S1 Kesehatan Masyarakat</option>
+            <option value="S1 Gizi">S1 Gizi</option>
+            <option value="S1 Fisioterapi">S1 Fisioterapi</option>
+            <option value="D3 Keperawatan">D3 Keperawatan</option>
+            <option value="D3 Fisioterapi">D3 Fisioterapi</option>
+            <option value="Profesi Ners">Profesi Ners</option>
+            <option value="S2 Kesehatan Masyarakat">S2 Kesehatan Masyarakat</option>
+            <option value="S2 Keperawatan">S2 Keperawatan</option>
+          </select>
+        </div>
+
+        <!-- Mulai dari sini form Nama Kegiatan yang lama -->
+        <div class="form-group">
+          <label>Nama Kegiatan *</label>
+          <input type="text" id="formActivity" required placeholder="Contoh: Perkuliahan, Rapat Dosen">
+        </div>
         <div class="form-group">
           <label>Nama Kegiatan *</label>
           <input type="text" id="formActivity" required placeholder="Contoh: Perkuliahan, Rapat Dosen">
@@ -231,6 +255,10 @@
         <div class="detail-item">
           <span class="detail-label">📖 Matakuliah / Kegiatan</span>
           <span class="detail-value" id="detailCourse">-</span>
+        </div>
+                <div class="detail-item">
+          <span class="detail-label">🏢 Prodi / Bagian</span>
+          <span class="detail-value" id="detailProdi">-</span>
         </div>
         <div class="detail-item">
           <span class="detail-label">👤 PIC Kegiatan</span>

@@ -179,6 +179,10 @@ function openModal(room) {
   document.getElementById("formRoomId").value = room.id; document.getElementById("formDate").value = date;
   document.getElementById("formStart").value = start; document.getElementById("formEnd").value = end;
   document.getElementById("formContactPerson").value = currentUser ? currentUser.name + " (" + currentUser.role + ")" : "";
+  document.getElementById("formProdi").value = ""; 
+  
+  document.getElementById("formActivity").value = ""; 
+  document.getElementById("formCourse").value = "";
   document.getElementById("formActivity").value = ""; document.getElementById("formCourse").value = "";
   document.getElementById("formLecturer").value = ""; document.getElementById("formPhone").value = ""; document.getElementById("formCount").value = ""; document.getElementById("formNotes").value = "";
   document.getElementById("bookingModal").style.display = "flex";
@@ -189,6 +193,7 @@ function closeModal() { document.getElementById("bookingModal").style.display = 
 async function submitBooking() {
   const btnSubmit = document.querySelector('.btn-submit'); const originalText = btnSubmit.innerText;
   const activity = document.getElementById("formActivity").value.trim(); 
+  const prodi = document.getElementById("formProdi").value; 
   let phone = document.getElementById("formPhone").value.trim();
   // Bersihkan nomor HP dari karakter aneh, spasi, strip, dan ubah awalan +62/0 menjadi 62
   phone = phone.replace(/[^0-9]/g, ''); // Hanya ambil angka
@@ -234,6 +239,7 @@ async function submitBooking() {
     for (const date of datesToBook) {
       const payload = {
         action: "createBooking", id_token: getToken(), roomId: roomId, date: date, start: start, end: end, activity: activity,
+        activity: activity, prodi: prodi,
         courseName: document.getElementById("formCourse").value, lecturerName: document.getElementById("formLecturer").value,
         contactPerson: currentUser ? currentUser.name : "", contactPhone: phone,
         participantCount: document.getElementById("formCount").value, notes: document.getElementById("formNotes").value,
@@ -284,6 +290,7 @@ function openDetailModal(booking, room) {
     setText("detailCapacity", room.capacity ? room.capacity + " kursi" : "-"); 
     setText("detailActivity", booking.activity);
     setText("detailCourse", booking.courseName); 
+    setText("detailProdi", booking.prodi);
     setText("detailLecturer", booking.lecturerName);
     setText("detailEmail", booking.email);
     setText("detailNotes", booking.notes); 
