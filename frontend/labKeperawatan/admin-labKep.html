@@ -98,6 +98,26 @@
       .kop-surat p { font-size: 12px; }
       .tanda-tangan { display: flex; justify-content: space-between; margin-top: 20px; font-size: 12px; }
     }
+        /* ==========================================
+       CSS KETERSEDIAAN BARANG (RESTORED)
+       ========================================== */
+    .stok-tab-btn { flex:1; padding:12px; border-radius: var(--radius-pill); border:2px solid var(--abu-kotak); background:white; cursor:pointer; font-weight:600; color: var(--abu-teks); transition: all .2s; }
+    .stok-tab-btn.active { background: var(--hijau-gelap); color:white; border-color: var(--hijau-gelap); }
+    .stok-tipe-btn { padding: 12px 8px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; font-weight: bold; transition: all .15s; }
+    .stok-tipe-btn.active { border-color: currentColor !important; box-shadow: 0 2px 8px rgba(0,0,0,.15); transform: translateY(-1px); }
+    .input-search-stok { width:100%; padding:10px; border:1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom:12px; }
+    .stok-item { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--abu-kotak); border-radius:8px; margin-bottom:8px; gap:10px; transition: background .15s; background: #fff; }
+    .stok-item:hover { background:#f9f9f9; }
+    .stok-item-info { flex:1; min-width: 0; }
+    .stok-item-info h4 { font-size:.95rem; color: var(--hijau-gelap); margin-bottom:4px; }
+    .stok-item-info p { font-size:.78rem; color: var(--abu-teks); }
+    .stok-badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.68rem; font-weight:bold; margin-left:6px; }
+    .stok-habis  { background:#FFEBEE; color:#C62828; }
+    .stok-rendah { background:#FFF3E0; color:#E65100; }
+    .stok-aman   { background:#E8F5E9; color:#2E7D32; }
+    .btn-stok-aksi { padding:8px 16px; border-radius: var(--radius-pill); border:none; background: var(--hijau-gelap); color:white; cursor:pointer; font-weight:600; font-size:.82rem; white-space:nowrap; }
+    .btn-stok-aksi:hover { background: var(--hijau-tosca); }
+    #stokPreview { padding:12px; background: var(--krem); border-radius:8px; text-align:center; font-size:.9rem; margin-top:8px; }
   </style>
 </head>
 <body>
