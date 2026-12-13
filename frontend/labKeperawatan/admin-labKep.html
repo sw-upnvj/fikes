@@ -21,44 +21,83 @@
     .status-Selesai { background: #E0F2F1; color: #00695C; }
     .status-Ditolak { background: #FFEBEE; color: #C62828; }
 
-    /* CSS KHUSUS UNTUK CETAK / PDF */
     @media print {
+      /* 1. Landscape & Margin */
+      @page { 
+        size: landscape; 
+        margin: 10mm; 
+      }
+      
+      /* 2. Paksa Putih Bersih */
+      html, body {
+        background: #fff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+
+      /* 3. Hanya Tampilkan Area Cetak */
       body * { visibility: hidden; }
       #areaCetakUniversal, #areaCetakUniversal * { visibility: visible; }
-      #areaCetakUniversal { position: absolute; left: 0; top: 0; width: 100%; }
+      
+      #areaCetakUniversal { 
+        position: absolute; 
+        left: 0; 
+        top: 0; 
+        width: 100%; 
+        background-color: #fff !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      
       .no-print { display: none !important; }
-      .kop-surat h2 { font-size: 18px; margin-bottom: 4px; }
-      .kop-surat p { font-size: 14px; margin: 2px 0; }
-      .tabel-laporan { font-size: 12px !important; width: 100%; border-collapse: collapse; }
-      .tabel-laporan th, .tabel-laporan td { border: 1px solid #000 !important; padding: 6px !important; color: #000 !important; }
-      .tanda-tangan { display: flex; justify-content: space-between; margin-top: 50px; text-align: center; font-size: 14px; }
-    }
-    /* Style layar biasa */
-    .kop-surat { text-align: center; margin-bottom: 20px; border-bottom: 3px double #000; padding-bottom: 10px; color: #000; }
-    .kop-surat h2 { font-size: 1.2rem; margin-bottom: 4px; text-transform: uppercase; }
-    .kop-surat p { font-size: 0.9rem; margin: 2px 0; }
-    .tabel-laporan { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; color: #000; }
-    .tabel-laporan th, .tabel-laporan td { border: 1px solid #999; padding: 8px; text-align: left; vertical-align: top; }
-    .tabel-laporan th { background: #f0f0f0; font-weight: bold; text-align: center; }
-    .tanda-tangan { display: flex; justify-content: space-between; margin-top: 40px; text-align: center; color: #000; }
 
-    .stok-tab-btn { flex:1; padding:12px; border-radius: var(--radius-pill); border:2px solid var(--abu-kotak); background:white; cursor:pointer; font-weight:600; color: var(--abu-teks); transition: all .2s; }
-    .stok-tab-btn.active { background: var(--hijau-gelap); color:white; border-color: var(--hijau-gelap); }
-    .stok-tipe-btn { padding: 12px 8px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; font-weight: bold; transition: all .15s; }
-    .stok-tipe-btn.active { border-color: currentColor !important; box-shadow: 0 2px 8px rgba(0,0,0,.15); transform: translateY(-1px); }
-    .input-search-stok { width:100%; padding:10px; border:1px solid var(--abu-kotak); border-radius: var(--radius-md); margin-bottom:12px; }
-    .stok-item { display:flex; justify-content:space-between; align-items:center; padding:12px 16px; border:1px solid var(--abu-kotak); border-radius:8px; margin-bottom:8px; gap:10px; transition: background .15s; }
-    .stok-item:hover { background:#f9f9f9; }
-    .stok-item-info { flex:1; min-width: 0; }
-    .stok-item-info h4 { font-size:.95rem; color: var(--hijau-gelap); margin-bottom:4px; }
-    .stok-item-info p { font-size:.78rem; color: var(--abu-teks); }
-    .stok-badge { display:inline-block; padding:2px 8px; border-radius:12px; font-size:.68rem; font-weight:bold; margin-left:6px; }
-    .stok-habis  { background:#FFEBEE; color:#C62828; }
-    .stok-rendah { background:#FFF3E0; color:#E65100; }
-    .stok-aman   { background:#E8F5E9; color:#2E7D32; }
-    .btn-stok-aksi { padding:8px 16px; border-radius: var(--radius-pill); border:none; background: var(--hijau-gelap); color:white; cursor:pointer; font-weight:600; font-size:.82rem; white-space:nowrap; }
-    .btn-stok-aksi:hover { background: var(--hijau-tosca); }
-    #stokPreview { padding:12px; background: var(--krem); border-radius:8px; text-align:center; font-size:.9rem; margin-top:8px; }
+      /* 4. Hapus Batasan Tinggi & Scrollbar */
+      #tabelCetakWrapper > div {
+        max-height: none !important;
+        overflow: visible !important;
+        border: none !important;
+        box-shadow: none !important;
+        position: static !important; /* Penting agar tidak menumpuk */
+      }
+
+      /* 5. Skala Tabel agar Proporsional */
+      #tabelCetakWrapper table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        font-size: 9px !important; 
+        /* JANGAN pakai page-break-inside: avoid di sini */
+      }
+
+      /* 6. Header Tanggal Berulang di Setiap Halaman */
+      #tabelCetakWrapper thead {
+        display: table-header-group !important;
+      }
+      
+      /* 7. Baris Tidak Boleh Terpotong di tengah jalan */
+      #tabelCetakWrapper tr {
+        page-break-inside: avoid !important;
+      }
+
+      /* 8. Matikan Sticky & Tegaskan Garis */
+      #tabelCetakWrapper th,
+      #tabelCetakWrapper td {
+        position: static !important; 
+        box-shadow: none !important;
+        padding: 4px !important;
+        border: 1px solid #000 !important;
+        word-wrap: break-word !important;
+      }
+      
+      /* 9. Warna Hijau Tetap Muncul */
+      * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      
+      .kop-surat h2 { font-size: 16px; margin-bottom: 4px; }
+      .kop-surat p { font-size: 12px; }
+      .tanda-tangan { display: flex; justify-content: space-between; margin-top: 20px; font-size: 12px; }
+    }
   </style>
 </head>
 <body>
@@ -145,6 +184,8 @@
             <label>Pilih Jenis Laporan *</label>
             <select id="selectJenisLaporan" onchange="validasiFormLaporan()" style="width: 100%; padding: 12px 16px; border: 1px solid var(--abu-kotak); border-radius: var(--radius-md); font-size: 0.95rem; background: white;">
               <option value="">-- Pilih Laporan --</option>
+
+              <option value="matrix_lab">🗓️ Pemetaan Matriks Laboratorium (Landscape)</option>
               
               <optgroup label="📦 Master Data Stok">
                 <option value="master_bhp">Daftar Seluruh Stok BHP</option>

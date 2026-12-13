@@ -842,10 +842,20 @@ async function tampilkanLaporanBaru() {
   document.getElementById("judulCetak").innerText = document.getElementById("selectJenisLaporan").options[document.getElementById("selectJenisLaporan").selectedIndex].text;
 
   try {
+    // 1. JIKA YANG DIPILIH ADALAH MATRIKS
+    if (jenis === 'matrix_lab') {
+      const res = await fetch(`${LAB_API_URL}?action=getLaporanPraktikum&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
+      const result = await res.json();
+      if (!result.success) throw new Error(result.message);
+      
+      renderMatriksLab(result.data, startDate, endDate);
+      return; // Hentikan proses di sini agar tidak lanjut ke tabel biasa
+    }
+
+    // 2. JIKA MASTER BARANG
     let dataCetak = [];
     let headerTabel = [];
-
-    // 1. Ambil Data Master jika yang diminta adalah daftar stok
+    
     if (jenis === 'master_bhp' || jenis === 'master_inv') {
       const action = jenis === 'master_bhp' ? 'getBHP' : 'getInventaris';
       const res = await fetch(`${LAB_API_URL}?action=${action}&id_token=${getToken()}`);
@@ -859,7 +869,7 @@ async function tampilkanLaporanBaru() {
         headerTabel = ["No", "Kode", "Nama Barang", "Lab", "Stok Tersedia", "Satuan"];
       }
     } 
-    // 2. Ambil Data Penggunaan jika yang diminta adalah klasifikasi
+    // 3. JIKA LAPORAN LAINNYA (Klasifikasi / Rekap)
     else {
       const res = await fetch(`${LAB_API_URL}?action=getLaporanPenggunaan&id_token=${getToken()}&startDate=${startDate}&endDate=${endDate}`);
       const result = await res.json();
@@ -870,7 +880,6 @@ async function tampilkanLaporanBaru() {
       dataCetak = hasil.data;
     }
 
-    // Render ke HTML
     renderTabelUniversal(headerTabel, dataCetak, jenis);
 
   } catch (err) {
@@ -1107,6 +1116,100 @@ function renderTabelUniversal(header, data, jenis) {
     });
   }
   html += `</tbody></table>`;
+  wrapper.innerHTML = html;
+
+  document.getElementById("areaCetakUniversal").style.display = "block";
+  document.getElementById("btnCetak").style.display = "block";
+}
+
+function renderMatriksLab(data, startDate, endDate) {
+  const wrapper = document.getElementById("tabelCetakWrapper");
+  const LAB_LIST = [
+    "Lab Gadar dan Kritis", "Lab KMB", "Lab Anak", "Lab Maternitas",
+    "Lab Dasar Keperawatan ( DASKEP )", "Lab Keperawatan Dasar ( KEPDAS )",
+    "Lab Jiwa", "Lab Keluarga", "Lab Gerontik", "Lab Komunitas", "Lab Matra Bencana"
+  ];
+
+  let curr = new Date(startDate);
+  const end = new Date(endDate);
+  let datesToRender = [];
+
+  while (curr <= end) {
+    const dayOfWeek = curr.getDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      const y = curr.getFullYear();
+      const m = String(curr.getMonth() + 1).padStart(2, '0');
+      const d = String(curr.getDate()).padStart(2, '0');
+      datesToRender.push(`${y}-${m}-${d}`);
+    }
+    curr.setDate(curr.getDate() + 1);
+  }
+
+  if (datesToRender.length === 0) {
+    wrapper.innerHTML = "<p style='text-align:center;'>Tidak ada hari kerja pada periode ini.</p>";
+    return;
+  }
+
+  // MEMAKSA FREEZE DENGAN INLINE CSS (ANTI GAGAL)
+  let html = `<div style="width: 100%; max-height: 65vh; overflow: auto; border: 1px solid #ccc; position: relative;">`;
+  
+  // Paksa tabel menjadi overflow visible agar sticky bisa bekerja
+  html += `<table style="border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; overflow: visible !important; margin: 0; font-size: 0.8rem;">`;
+  
+  // HEADER (TANGGAL) - FREEZE ATAS
+  html += `<thead><tr>`;
+  html += `<th style="position: -webkit-sticky; position: sticky; top: 0; left: 0; z-index: 20; background: #f4f6f8; border: 1px solid #bbb; padding: 12px 8px; text-align: left; min-width: 150px; box-shadow: 2px 2px 5px rgba(0,0,0,0.1);">Ruangan \\ Tanggal</th>`;
+  
+  datesToRender.forEach(dStr => {
+    const d = new Date(dStr + "T00:00:00");
+    const tglAngka = d.toLocaleDateString('id-ID', { day: '2-digit' });
+    const hari = d.toLocaleDateString('id-ID', { weekday: 'short' });
+    html += `<th style="position: -webkit-sticky; position: sticky; top: 0; z-index: 10; background: #f4f6f8; border: 1px solid #bbb; padding: 12px 8px; text-align: center; min-width: 80px; box-shadow: 0 2px 5px rgba(0,0,0,0.1);">${tglAngka}<br><small style="font-weight:normal; font-size:0.7rem;">${hari}</small></th>`;
+  });
+  html += `</tr></thead><tbody>`;
+
+  const isLabMatch = (dbLab, matrixLab) => {
+    if (dbLab === matrixLab) return true;
+    if (dbLab.includes("Gawat Darurat") && matrixLab === "Lab Gadar dan Kritis") return true;
+    if (dbLab.includes("KMB") && matrixLab === "Lab KMB") return true;
+    if (dbLab.includes("Anak") && matrixLab === "Lab Anak") return true;
+    if (dbLab.includes("Maternitas") && matrixLab === "Lab Maternitas") return true;
+    if (dbLab.includes("Jiwa") && matrixLab === "Lab Jiwa") return true;
+    if (dbLab.includes("Komunitas") && matrixLab === "Lab Komunitas") return true;
+    if (dbLab.includes("Keluarga") && matrixLab === "Lab Keluarga") return true;
+    if (dbLab.includes("Gerontik") && matrixLab === "Lab Gerontik") return true;
+    if (dbLab.includes("DASKEP") && matrixLab === "Lab Dasar Keperawatan ( DASKEP )") return true;
+    if (dbLab.includes("KEPDAS") && matrixLab === "Lab Keperawatan Dasar ( KEPDAS )") return true;
+    if (dbLab.includes("Matra") && matrixLab === "Lab Matra Bencana") return true;
+    return false;
+  };
+
+  // BODY (NAMA LAB) - FREEZE KIRI
+  LAB_LIST.forEach(lab => {
+    html += `<tr>`;
+    // Kolom Kiri di-freeze
+    html += `<td style="position: -webkit-sticky; position: sticky; left: 0; z-index: 5; background: #fff; border: 1px solid #bbb; padding: 12px 8px; font-weight: bold; text-align: left; box-shadow: 2px 0 5px rgba(0,0,0,0.1);">${lab}</td>`;
+    
+    datesToRender.forEach(dStr => {
+      const bookings = data.filter(b => isLabMatch(b.lab, lab) && b.tanggalKegiatan === dStr);
+      html += `<td style="border: 1px solid #bbb; padding: 8px; vertical-align: top; text-align: center;">`;
+      
+      if (bookings.length > 0) {
+        bookings.forEach(b => {
+          html += `
+            <div style="background: var(--hijau-tosca); color: white; border-radius: 4px; padding: 6px; font-size: 0.75rem; font-weight: bold; margin-bottom: 4px; line-height: 1.3;" title="MK: ${b.matakuliah}\nPJ: ${b.namaPJ}\nDosen: ${b.namaDosen}">
+              ${b.jamMulai}-${b.jamSelesai}<br>
+              <span style="font-size:0.7rem; font-weight:normal;">${b.matakuliah}</span>
+            </div>
+          `;
+        });
+      }
+      html += `</td>`;
+    });
+    html += `</tr>`;
+  });
+
+  html += `</tbody></table></div>`;
   wrapper.innerHTML = html;
 
   document.getElementById("areaCetakUniversal").style.display = "block";

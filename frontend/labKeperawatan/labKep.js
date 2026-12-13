@@ -28,11 +28,28 @@ window.addEventListener("DOMContentLoaded", () => {
   document.getElementById("userBadge").innerText = `${currentUser.name} (${currentUser.role})`;
   document.getElementById("inNamaPJ").value = currentUser.name;
 
-   const today = new Date();
+  // --- FITUR KHUSUS DOSEN: Kunci Prodi & Nama Dosen ---
+  if (role === "dosen") {
+    const selProdi = document.getElementById("inProdi");
+    if (selProdi) {
+      selProdi.value = currentUser.prodi;
+      selProdi.disabled = true;
+    }
+    const inDosen = document.getElementById("inDosen");
+    if (inDosen) {
+      inDosen.value = currentUser.name;
+      inDosen.readOnly = true;
+      inDosen.style.backgroundColor = "#eee";
+      inDosen.style.cursor = "not-allowed";
+      inDosen.placeholder = "Terkunci (Anda adalah Dosen)";
+    }
+  }
+
+  const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
   
   document.getElementById("inTanggal").value = todayStr;
-  document.getElementById("inTanggal").min = todayStr; // <--- INI MENGUNCI TANGGAL LAMPAU
+  document.getElementById("inTanggal").min = todayStr;
 
   loadMasterBarang();
   loadMasterDosen();
@@ -61,7 +78,6 @@ function toggleProdiLainnya() {
   if (select.value === "Lainnya") {
     inputManual.style.display = "block";
     inputManual.required = true;
-    // Jika pilih Lainnya, buka kunci dosen agar bisa ketik manual
     inDosen.readOnly = false;
     inDosen.placeholder = "Ketik nama dosen...";
     inDosen.style.backgroundColor = "#fff";
@@ -70,7 +86,6 @@ function toggleProdiLainnya() {
     inputManual.style.display = "none";
     inputManual.required = false;
     inputManual.value = "";
-    // Kunci kembali jika prodi kosong
     inDosen.readOnly = true;
     inDosen.value = "";
     inDosen.placeholder = "Pilih Prodi terlebih dahulu...";
@@ -80,12 +95,10 @@ function toggleProdiLainnya() {
     inputManual.style.display = "none";
     inputManual.required = false;
     inputManual.value = "";
-    // Buka kunci jika prodi dipilih
     inDosen.readOnly = false;
     inDosen.placeholder = "Ketik atau pilih nama dosen";
     inDosen.style.backgroundColor = "#fff";
     inDosen.style.cursor = "text";
-    // Muat daftar dosennya
     updateDatalistDosen();
   }
 }
@@ -93,7 +106,6 @@ function toggleProdiLainnya() {
 async function loadMasterBarang() {
   try {
     const token = getToken();
-    // Meminta data BHP dan Inventaris secara BERSAMAAN (Paralel)
     const [resBHP, resINV] = await Promise.all([
       fetch(`${LAB_API_URL}?action=getBHP&id_token=${token}`),
       fetch(`${LAB_API_URL}?action=getInventaris&id_token=${token}`)
@@ -160,11 +172,11 @@ async function cekKetersediaanLab() {
   const jamSelesai = document.getElementById("inJamSelesai").value;
   const grid = document.getElementById("labGrid");
   if (!tanggal || !jamMulai || !jamSelesai) return;
-    selectedLab = null; // Reset pilihan lab saat ganti jadwal
+  
+  selectedLab = null; // Reset pilihan lab saat ganti jadwal
 
-    if (isWeekend(tanggal)) {
-      selectedLab = null;
-    grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #C62828; font-weight: bold; background: #FFEBEE; padding: 16px; border-radius: 8px;">⚠️ Lab tutup pada hari Sabtu & Minggu. Silakan pilih hari Senin - Jumat.</p>`;
+  if (isWeekend(tanggal)) {
+    grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #C62828; font-weight: bold; background: #FFEBEE; padding: 16px; border-radius: 8px;">⚠️ Lab tutup pada hari Sabtu & Minggu. <br><span style="font-weight:normal; font-size:0.9rem;">(Namun Anda tetap bisa meminjam barang BHP/Inventaris tanpa Lab).</span></p>`;
     return;
   }
 
@@ -177,7 +189,8 @@ async function cekKetersediaanLab() {
     if (!result.success) throw new Error(result.message);
 
     const status = result.data.status;
-          grid.innerHTML = `<p style="grid-column: 1/-1; text-align: center; color: #C62828; font-weight: bold; background: #FFEBEE; padding: 16px; border-radius: 8px;">⚠️ Lab tutup pada hari Sabtu & Minggu. <br><span style="font-weight:normal; font-size:0.9rem;">(Namun Anda tetap bisa meminjam barang BHP/Inventaris tanpa Lab).</span></p>`;
+    grid.innerHTML = ""; // <--- BUG DIPERBAIKI: Grid dibersihkan sebelum render
+
     Object.keys(status).forEach(labName => {
       const st = status[labName];
       const div = document.createElement("div");
@@ -200,12 +213,10 @@ async function submitPeminjaman() {
   const noHP = document.getElementById("inNoHP").value.trim();
   const dosen = document.getElementById("inDosen").value.trim();
   const tanggal = document.getElementById("inTanggal").value;
+  
   const today = new Date();
   const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
-  if (tanggal < todayStr) {
-    showToast("Tidak bisa memesan untuk tanggal yang sudah lewat.", "error");
-    return;
-  }
+  if (tanggal < todayStr) { showToast("Tidak bisa memesan untuk tanggal yang sudah lewat.", "error"); return; }
 
   const jamMulai = document.getElementById("inJamMulai").value;
   const jamSelesai = document.getElementById("inJamSelesai").value;
@@ -219,15 +230,16 @@ async function submitPeminjaman() {
   const matkul = document.getElementById("inMatkul").value.trim();
   const prosedur = document.getElementById("inProsedur").value.trim();
   const jenis = document.getElementById("inJenisKegiatan").value;
-    // Validasi apakah yang diketik ada di Master Data
+  const semester = document.getElementById("inSemester").value;
+
+  // Validasi Master Data
   const validMatkul = masterPraktik.some(d => d.kategori === "Mata Kuliah" && d.nama === matkul);
   const validProsedur = masterPraktik.some(d => d.kategori === "Prosedur" && d.nama === prosedur);
   const validJenis = masterPraktik.some(d => d.kategori === "Jenis Kegiatan" && d.nama === jenis);
 
-  if (!validMatkul) { showToast("Mata Kuliah tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
-  if (!validProsedur) { showToast("Prosedur tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
-  if (!validJenis) { showToast("Jenis Kegiatan tidak ada di daftar. Silakan pilih dari list.", "error"); return; }
-  const semester = document.getElementById("inSemester").value;
+  if (!validMatkul) { showToast("Mata Kuliah tidak ada di daftar.", "error"); return; }
+  if (!validProsedur) { showToast("Prosedur tidak ada di daftar.", "error"); return; }
+  if (!validJenis) { showToast("Jenis Kegiatan tidak ada di daftar.", "error"); return; }
 
   if (!noHP || !dosen || !matkul || !prosedur || !prodi) { showToast("Lengkapi semua field wajib (*).", "error"); return; }
   
@@ -235,26 +247,12 @@ async function submitPeminjaman() {
     const jenisBarang = masterBHP.some(x => x.kode === kode) ? "BHP" : "INV";
     return { kode, jenis: jenisBarang, jumlah: cart[kode] };
   });
-  if (items.length === 0) { showToast("Pilih minimal 1 barang.", "error"); return; }
 
   // Validasi Lab & Barang
-if (!selectedLab && items.length === 0) {
-  showToast("Pilih minimal 1 Lab atau 1 Barang (BHP/INV).", "error"); 
-  return;
-}
-
-if (isWeekend(tanggal) && selectedLab) {
-  showToast("Lab tutup pada hari Sabtu & Minggu. Silakan hapus pilihan Lab jika hanya ingin meminjam barang.", "error", 6000);
-  return;
-}
-
-if (!selectedLab && items.length > 0) {
-  if (!confirm("Anda tidak memilih Lab. Apakah Anda hanya ingin meminjam barang (BHP/Inventaris) saja?")) return;
-}
-
-if (selectedLab && items.length === 0) {
-  if (!confirm("Anda tidak memilih barang apapun. Apakah Anda hanya ingin meminjam Lab saja?")) return;
-}
+  if (!selectedLab && items.length === 0) { showToast("Pilih minimal 1 Lab atau 1 Barang.", "error"); return; }
+  if (isWeekend(tanggal) && selectedLab) { showToast("Lab tutup pada hari Sabtu & Minggu. Silakan hapus pilihan Lab jika hanya meminjam barang.", "error", 6000); return; }
+  if (!selectedLab && items.length > 0) { if (!confirm("Anda tidak memilih Lab. Apakah Anda hanya ingin meminjam barang (BHP/Inventaris) saja?")) return; }
+  if (selectedLab && items.length === 0) { if (!confirm("Anda tidak memilih barang apapun. Apakah Anda hanya ingin meminjam Lab saja?")) return; }
 
   const btn = document.querySelector('#tabPesan .btn-primary');
   const originalText = btn.innerText;
@@ -306,7 +304,7 @@ async function loadTransaksiSaya() {
     const list = result.data;
     if (list.length === 0) { container.innerHTML = "<p style='text-align:center; color:#999;'>Belum ada transaksi.</p>"; return; }
 
-        container.innerHTML = list.map(t => `
+    container.innerHTML = list.map(t => `
       <div style="border: 1px solid var(--abu-kotak); border-radius: 8px; padding: 16px; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; transition: background 0.2s;" onmouseover="this.style.background='#f9f9f9'" onmouseout="this.style.background='white'">
         <div>
           <h4 style="color: var(--hijau-gelap); text-transform: capitalize;">${t.matakuliah} <span class="badge-status status-${t.status}">${t.status.replace(/_/g,' ')}</span></h4>
@@ -347,34 +345,19 @@ function formatJam(jamString) {
 }
 
 function renderTombolAksi(t) {
-  if (t.status === 'Barang_Siap') {
-    return `<button onclick="aksiUser('terimaBarang', '${t.idTrx}')" class="btn-lab-aksi primary">📥 Terima Barang</button>`;
-  }
-  
+  if (t.status === 'Barang_Siap') return `<button onclick="aksiUser('terimaBarang', '${t.idTrx}')" class="btn-lab-aksi primary">📥 Terima Barang</button>`;
   if (t.status === 'Sedang_Dipinjam') {
     let tombol = "";
-    // Hanya munculkan tombol Kembalikan jika masih ada inventaris
-    if (t.ada_inv_belum_kembali) {
-      tombol += `<button onclick="bukaModalKembalikan('${t.idTrx}')" class="btn-lab-aksi danger">📤 Kembalikan</button>`;
-    }
-    // Tambah Barang & Praktik Selesai selalu ada
-    tombol += `
-      <button onclick="tambahPenggunaan('${t.idTrx}')" class="btn-lab-aksi outline">➕ Tambah Barang</button>
-      <button onclick="aksiUser('selesaikanPraktik', '${t.idTrx}')" class="btn-lab-aksi emas">✅ Praktik Selesai</button>
-    `;
+    if (t.ada_inv_belum_kembali) tombol += `<button onclick="bukaModalKembalikan('${t.idTrx}')" class="btn-lab-aksi danger">📤 Kembalikan</button>`;
+    tombol += `<button onclick="tambahPenggunaan('${t.idTrx}')" class="btn-lab-aksi outline">➕ Tambah Barang</button>
+               <button onclick="aksiUser('selesaikanPraktik', '${t.idTrx}')" class="btn-lab-aksi emas">✅ Praktik Selesai</button>`;
     return tombol;
   }
-
   if (t.status === 'Ditolak' || t.status === 'Sebagian_Disetujui') {
-    return `
-      <button onclick="tambahPenggunaan('${t.idTrx}')" class="btn-lab-aksi outline">➕ Tambah Barang</button>
-      <button onclick="aksiUser('selesaikanPraktik', '${t.idTrx}')" class="btn-lab-aksi emas">✅ Praktik Selesai</button>
-    `;
+    return `<button onclick="tambahPenggunaan('${t.idTrx}')" class="btn-lab-aksi outline">➕ Tambah Barang</button>
+            <button onclick="aksiUser('selesaikanPraktik', '${t.idTrx}')" class="btn-lab-aksi emas">✅ Praktik Selesai</button>`;
   }
-  
-  if (t.status === 'Menunggu_Approval_Tambahan') {
-    return `<span style="font-size: 0.8rem; color: #E65100; font-weight: bold; padding: 8px;">⏳ Menunggu persetujuan tambahan</span>`;
-  }
+  if (t.status === 'Menunggu_Approval_Tambahan') return `<span style="font-size: 0.8rem; color: #E65100; font-weight: bold; padding: 8px;">⏳ Menunggu persetujuan tambahan</span>`;
   return "";
 }
 
@@ -408,25 +391,15 @@ async function lihatDetail(idTrx) {
     
     let itemsHtml = detail.map(d => {
       let labelStatus = "";
-      
-      if (d.catatan === "Ditolak") {
-        labelStatus = `<span style="background:#FFEBEE; color:#C62828; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">❌ DITOLAK</span>`;
-      } else if (d.kondisiKembali === "Dikembalikan") {
-        labelStatus = `<span style="background:#E0F2F1; color:#00695C; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">📦 SUDAH DIKEMBALIKAN</span>`;
-      } else if (d.catatan === "Tambah (Pending)") {
-        labelStatus = `<span style="background:#FFF3E0; color:#E65100; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">⏳ PENDING</span>`;
-      } else if (d.catatan === "Tambah (Disetujui)" || d.catatan === "Disetujui") {
-        labelStatus = `<span style="background:#E8F5E9; color:#2E7D32; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">✅ DISETUJUI</span>`;
-      } else if (d.catatan === "" && transaksi.status !== 'Menunggu_Approval' && transaksi.status !== 'Ditolak' && transaksi.status !== 'Sebagian_Disetujui') {
-        labelStatus = `<span style="background:#E8F5E9; color:#2E7D32; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">✅ DISETUJUI</span>`;
-      }
+      if (d.catatan === "Ditolak") labelStatus = `<span style="background:#FFEBEE; color:#C62828; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">❌ DITOLAK</span>`;
+      else if (d.kondisiKembali === "Dikembalikan") labelStatus = `<span style="background:#E0F2F1; color:#00695C; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">📦 SUDAH DIKEMBALIKAN</span>`;
+      else if (d.catatan === "Tambah (Pending)") labelStatus = `<span style="background:#FFF3E0; color:#E65100; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">⏳ PENDING</span>`;
+      else if (d.catatan === "Tambah (Disetujui)" || d.catatan === "Disetujui") labelStatus = `<span style="background:#E8F5E9; color:#2E7D32; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">✅ DISETUJUI</span>`;
+      else if (d.catatan === "" && transaksi.status !== 'Menunggu_Approval' && transaksi.status !== 'Ditolak' && transaksi.status !== 'Sebagian_Disetujui') labelStatus = `<span style="background:#E8F5E9; color:#2E7D32; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">✅ DISETUJUI</span>`;
 
       const nama = masterBHP.find(x => x.kode === d.kode)?.nama || masterINV.find(x => x.kode === d.kode)?.nama || d.kode;
-      
       return `<li style="margin-bottom: 8px;">${nama} (${d.jenis}) — ${d.jumlah} ${d.satuan || 'unit'} ${labelStatus}</li>`;
     }).join("");
-
-    console.log("Data dari server:", transaksi); 
 
     body.innerHTML = `
       <p><strong>Status:</strong> <span class="badge-status status-${transaksi.status}">${transaksi.status.replace(/_/g,' ')}</span></p>
@@ -440,8 +413,6 @@ async function lihatDetail(idTrx) {
       <ul style="margin-left: 20px; font-size: 0.9rem;">${itemsHtml}</ul>
       ${transaksi.catatanAdmin ? `<p style="margin-top:10px; color: #c0392b;"><strong>Catatan Laboran:</strong> ${transaksi.catatanAdmin}</p>` : ''}
       
-      <hr style="margin: 16px 0; border: 0; border-top: 1px dashed #ddd;">
-
       <hr style="margin: 12px 0; border: 0; border-top: 1px dashed #ddd;">
       <div style="background: var(--krem); padding: 12px; border-radius: 8px;">
         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: bold; color: var(--hijau-gelap); margin: 0;">
@@ -459,9 +430,61 @@ async function lihatDetail(idTrx) {
         <a href="https://wa.me/6285710841106?text=Halo%20Laboran%20Guntur,%20saya%20ingin%20bertanya%20mengenai%20tiket%20${idTrx}" target="_blank" style="display: inline-flex; align-items: center; gap: 6px; padding: 10px 16px; background: #25D366; color: white; text-decoration: none; border-radius: 8px; font-size: 0.85rem; font-weight: 600;">💬 Guntur</a>
       </div>
     `;
+
+        // Atur tampil/sembunyi tombol batal di bagian bawah modal
+        const btnBatal = document.getElementById("btnBatalTiket");
+        if (['Menunggu_Approval', 'Barang_Siap', 'Sedang_Dipinjam'].includes(transaksi.status)) {
+          btnBatal.style.display = "block";
+          btnBatal.onclick = () => batalkanTiket(idTrx);
+        } else {
+          btnBatal.style.display = "none";
+        }
   } catch (err) { 
     body.innerHTML = `<p style="color:red;">Gagal: ${err.message}</p>`; 
   }
+}
+
+async function batalkanTiket(idTrx) {
+  if (!confirm("Apakah Anda yakin ingin membatalkan pengajuan ini?\n\n⚠️ JIKA ANDA SUDAH MENERIMA BARANG FISIK, ANDA WAJIB MENGEMBALIKANNYA KE LABORAN.\n\nStok di sistem akan otomatis dikembalikan.")) return;
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "cancelTransaksi");
+    fd.append("id_token", getToken());
+    fd.append("idTrx", idTrx);
+
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+
+    if (result.success) {
+      showToast("✅ " + result.data.message, "success");
+      document.getElementById("modalDetail").style.display = "none"; 
+      loadTransaksiSaya(); 
+      cekKetersediaanLab(); 
+    } else {
+      showToast("Gagal: " + result.message, "error");
+    }
+  } catch (err) {
+    showToast("Gagal terhubung ke server.", "error");
+  }
+}
+
+async function simpanKehadiranDosen(idTrx) {
+  const isChecked = document.getElementById("chkDosenHadir").checked;
+  const statusText = document.getElementById("statusHadir");
+  const status = isChecked ? "Hadir" : "Tidak Hadir";
+  
+  statusText.innerText = "Menyimpan...";
+
+  try {
+    const fd = new URLSearchParams();
+    fd.append("action", "updateKehadiranDosen"); fd.append("id_token", getToken()); fd.append("idTrx", idTrx); fd.append("dosenHadir", status);
+    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
+    const result = await res.json();
+    
+    if (result.success) { statusText.innerText = "Status: " + status; statusText.style.color = isChecked ? "#2E7D32" : "#C62828"; } 
+    else { showToast("Gagal menyimpan: " + result.message, "error"); }
+  } catch (err) { showToast("Gagal terhubung ke server.", "error"); }
 }
 
 function tambahPenggunaan(idTrx) {
@@ -475,25 +498,13 @@ function tambahPenggunaan(idTrx) {
 function renderTambahBarang() {
   const container = document.getElementById("listTambahBarang");
   const keyword = (document.getElementById("searchTambah").value || "").toLowerCase();
-  
-  let allBarang = [
-    ...masterBHP.map(b => ({...b, jenis: "BHP", max: b.stok})),
-    ...masterINV.map(b => ({...b, jenis: "INV", max: b.stokTersedia}))
-  ];
-
+  let allBarang = [ ...masterBHP.map(b => ({...b, jenis: "BHP", max: b.stok})), ...masterINV.map(b => ({...b, jenis: "INV", max: b.stokTersedia})) ];
   if (keyword) allBarang = allBarang.filter(b => b.nama.toLowerCase().includes(keyword) || b.kode.toLowerCase().includes(keyword));
   if (allBarang.length === 0) { container.innerHTML = "<p style='text-align:center; color:#999;'>Barang tidak ditemukan.</p>"; return; }
-
   container.innerHTML = allBarang.map(b => `
     <div class="barang-item">
-      <div class="barang-info">
-        <h4>${b.nama} <span style="font-size:0.7rem; background:#eee; padding:2px 6px; border-radius:4px;">${b.jenis}</span></h4>
-        <p>Stok Tersedia: ${b.max} ${b.satuan || 'pcs'} | Kode: ${b.kode}</p>
-      </div>
-      <div>
-        <input type="number" min="0" max="${b.max}" value="${tambahCart[b.kode] || 0}" 
-          onchange="updateTambahCart('${b.kode}', this.value, ${b.max})" class="barang-qty" ${b.max === 0 ? 'disabled' : ''}>
-      </div>
+      <div class="barang-info"><h4>${b.nama} <span style="font-size:0.7rem; background:#eee; padding:2px 6px; border-radius:4px;">${b.jenis}</span></h4><p>Stok Tersedia: ${b.max} ${b.satuan || 'pcs'} | Kode: ${b.kode}</p></div>
+      <div><input type="number" min="0" max="${b.max}" value="${tambahCart[b.kode] || 0}" onchange="updateTambahCart('${b.kode}', this.value, ${b.max})" class="barang-qty" ${b.max === 0 ? 'disabled' : ''}></div>
     </div>
   `).join("");
 }
@@ -514,35 +525,22 @@ async function submitTambahBarang() {
     const jenisBarang = masterBHP.some(x => x.kode === kode) ? "BHP" : "INV";
     return { kode, jenis: jenisBarang, jumlah: tambahCart[kode] };
   });
-
-  if (items.length === 0) { showToast("Pilih minimal 1 barang untuk ditambahkan.", "error"); return; }
-
+  if (items.length === 0) { showToast("Pilih minimal 1 barang.", "error"); return; }
   const btn = document.querySelector('#modalTambah .btn-submit');
-  const originalText = btn.innerText;
-  btn.innerText = "Memproses..."; btn.disabled = true;
+  const originalText = btn.innerText; btn.innerText = "Memproses..."; btn.disabled = true;
 
   try {
     const formData = new URLSearchParams();
-    formData.append("action", "tambahPenggunaan");
-    formData.append("id_token", getToken());
-    formData.append("idTrx", idTrx);
-    formData.append("items", JSON.stringify(items));
-
+    formData.append("action", "tambahPenggunaan"); formData.append("id_token", getToken()); formData.append("idTrx", idTrx); formData.append("items", JSON.stringify(items));
     const res = await fetch(LAB_API_URL, { method: "POST", body: formData });
     const result = await res.json();
-
     if (result.success) {
-      showToast("✅ Pengajuan tambahan barang terkirim. Menunggu persetujuan Laboran.", "success", 5000);
+      showToast("✅ Pengajuan tambahan barang terkirim.", "success", 5000);
       document.getElementById("modalTambah").style.display = "none";
       loadTransaksiSaya();
-    } else {
-      showToast("Gagal: " + result.message, "error");
-    }
-  } catch (err) {
-    showToast("Gagal terhubung ke server.", "error");
-  } finally {
-    btn.innerText = originalText; btn.disabled = false;
-  }
+    } else { showToast("Gagal: " + result.message, "error"); }
+  } catch (err) { showToast("Gagal terhubung ke server.", "error"); } 
+  finally { btn.innerText = originalText; btn.disabled = false; }
 }
 
 async function bukaModalKembalikan(idTrx) {
@@ -557,13 +555,10 @@ async function bukaModalKembalikan(idTrx) {
     const result = await res.json();
     if (!result.success) throw new Error(result.message);
 
-    // FILTER: Hanya tampilkan yang jenisnya INV dan belum dikembalikan (kondisi kosong)
-    const itemsToReturn = result.data.detail.filter(d => 
-      d.jenis === "INV" && d.kondisiKembali === "" && d.catatan !== "Ditolak" && d.catatan !== "Tambah (Pending)"
-    );
+    const itemsToReturn = result.data.detail.filter(d => d.jenis === "INV" && d.kondisiKembali === "" && d.catatan !== "Ditolak" && d.catatan !== "Tambah (Pending)");
 
     if (itemsToReturn.length === 0) {
-      container.innerHTML = "<p style='color:#2ecc71; font-weight:bold;'>Semua inventaris sudah dikembalikan. Silakan klik Praktik Selesai.</p>";
+      container.innerHTML = "<p style='color:#2ecc71; font-weight:bold;'>Semua inventaris sudah dikembalikan.</p>";
       return;
     }
 
@@ -571,18 +566,12 @@ async function bukaModalKembalikan(idTrx) {
       const nama = masterINV.find(x => x.kode === d.kode)?.nama || d.kode;
       return `
         <div class="barang-item">
-          <div class="barang-info">
-            <h4>${nama}</h4>
-            <p>Jumlah: ${d.jumlah} ${d.satuan || 'pcs'}</p>
-          </div>
+          <div class="barang-info"><h4>${nama}</h4><p>Jumlah: ${d.jumlah} ${d.satuan || 'pcs'}</p></div>
           <div style="font-weight: bold; color: var(--hijau-tosca);">WAJIB KEMBALI</div>
         </div>
       `;
     }).join("");
-
-  } catch (err) {
-    container.innerHTML = `<p style="color:red;">Gagal: ${err.message}</p>`;
-  }
+  } catch (err) { container.innerHTML = `<p style="color:red;">Gagal: ${err.message}</p>`; }
 }
 
 async function submitPengembalian() {
@@ -590,66 +579,25 @@ async function submitPengembalian() {
   const catatan = document.getElementById("catatanKembali").value;
   const btn = document.querySelector('#modalKembalikan .btn-submit');
   const originalText = btn.innerText;
-  
   btn.innerText = "Memproses..."; btn.disabled = true;
 
   try {
     const formData = new URLSearchParams();
-    formData.append("action", "kembalikanBarang"); 
-    formData.append("id_token", getToken()); 
-    formData.append("idTrx", idTrx);
-    formData.append("catatanAdmin", catatan); // Kita pakai field ini untuk menyimpan catatan user
-
+    formData.append("action", "kembalikanBarang"); formData.append("id_token", getToken()); formData.append("idTrx", idTrx); formData.append("catatanAdmin", catatan);
     const res = await fetch(LAB_API_URL, { method: "POST", body: formData });
     const result = await res.json();
-    
     if (result.success) { 
       showToast("✅ " + result.data.message, "success"); 
       document.getElementById("modalKembalikan").style.display = "none";
       loadTransaksiSaya(); 
-    } else { 
-      showToast("Gagal: " + result.message, "error"); 
-    }
-  } catch (err) { 
-    showToast("Gagal terhubung ke server.", "error"); 
-  } finally { 
-    btn.innerText = originalText; btn.disabled = false; 
-  }
-}
-
-async function simpanKehadiranDosen(idTrx) {
-  const isChecked = document.getElementById("chkDosenHadir").checked;
-  const statusText = document.getElementById("statusHadir");
-  const status = isChecked ? "Hadir" : "Tidak Hadir";
-  
-  statusText.innerText = "Menyimpan...";
-
-  try {
-    const fd = new URLSearchParams();
-    fd.append("action", "updateKehadiranDosen");
-    fd.append("id_token", getToken());
-    fd.append("idTrx", idTrx);
-    fd.append("dosenHadir", status);
-
-    const res = await fetch(LAB_API_URL, { method: "POST", body: fd });
-    const result = await res.json();
-    
-    if (result.success) {
-      statusText.innerText = "Status: " + status;
-      statusText.style.color = isChecked ? "#2E7D32" : "#C62828";
-    } else {
-      showToast("Gagal menyimpan: " + result.message, "error");
-    }
-  } catch (err) {
-    showToast("Gagal terhubung ke server.", "error");
-  }
+    } else { showToast("Gagal: " + result.message, "error"); }
+  } catch (err) { showToast("Gagal terhubung ke server.", "error"); } 
+  finally { btn.innerText = originalText; btn.disabled = false; }
 }
 
 function alertPilihProdi() {
   const inDosen = document.getElementById("inDosen");
-  if (inDosen.readOnly) {
-    alert("Silakan pilih Program Studi terlebih dahulu!");
-  }
+  if (inDosen.readOnly) { alert("Silakan pilih Program Studi terlebih dahulu!"); }
 }
 
 async function loadMasterDosen() {
@@ -663,21 +611,14 @@ async function loadMasterDosen() {
 function updateDatalistDosen() {
   const prodi = document.getElementById("inProdi").value;
   const datalist = document.getElementById("listDosen");
-  datalist.innerHTML = ""; // Kosongkan dulu
-
+  datalist.innerHTML = ""; 
   if (!prodi || prodi === "Lainnya") return;
-
-  const filtered = masterDosen.filter(d => d.prodi.toLowerCase() === prodi.toLowerCase());
-  
-  filtered.forEach(d => {
-    const opt = document.createElement("option");
-    opt.value = d.nama;
-    datalist.appendChild(opt);
+  masterDosen.filter(d => d.prodi.toLowerCase() === prodi.toLowerCase()).forEach(d => {
+    const opt = document.createElement("option"); opt.value = d.nama; datalist.appendChild(opt);
   });
 }
 
 function isWeekend(dateString) {
-  // 0 = Minggu, 6 = Sabtu
   const day = new Date(dateString + "T00:00:00").getDay();
   return day === 0 || day === 6; 
 }
@@ -686,32 +627,17 @@ async function loadMasterPraktik() {
   try {
     const res = await fetch(`${LAB_API_URL}?action=getMasterPraktik&id_token=${getToken()}`);
     const result = await res.json();
-    if (result.success) {
-      masterPraktik = result.data;
-      isiDropdownPraktik();
-    }
+    if (result.success) { masterPraktik = result.data; isiDropdownPraktik(); }
   } catch (err) { console.error("Gagal load master praktik", err); }
 }
 
 function isiDropdownPraktik() {
-  // 1. Isi Datalist Mata Kuliah
-  const dlMatkul = document.getElementById("listMatkul");
-  dlMatkul.innerHTML = "";
-  masterPraktik.filter(d => d.kategori === "Mata Kuliah").forEach(d => {
-    dlMatkul.innerHTML += `<option value="${d.nama}">`;
-  });
+  const dlMatkul = document.getElementById("listMatkul"); dlMatkul.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Mata Kuliah").forEach(d => dlMatkul.innerHTML += `<option value="${d.nama}">`);
 
-  // 2. Isi Datalist Prosedur
-  const dlProsedur = document.getElementById("listProsedur");
-  dlProsedur.innerHTML = "";
-  masterPraktik.filter(d => d.kategori === "Prosedur").forEach(d => {
-    dlProsedur.innerHTML += `<option value="${d.nama}">`;
-  });
+  const dlProsedur = document.getElementById("listProsedur"); dlProsedur.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Prosedur").forEach(d => dlProsedur.innerHTML += `<option value="${d.nama}">`);
 
-  // 3. Isi Datalist Jenis Kegiatan
-  const dlJenis = document.getElementById("listJenisKegiatan");
-  dlJenis.innerHTML = "";
-  masterPraktik.filter(d => d.kategori === "Jenis Kegiatan").forEach(d => {
-    dlJenis.innerHTML += `<option value="${d.nama}">`;
-  });
+  const dlJenis = document.getElementById("listJenisKegiatan"); dlJenis.innerHTML = "";
+  masterPraktik.filter(d => d.kategori === "Jenis Kegiatan").forEach(d => dlJenis.innerHTML += `<option value="${d.nama}">`);
 }
